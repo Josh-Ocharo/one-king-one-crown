@@ -4,8 +4,27 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="theme-color" content="#e2dfd8">
-<title>One King One Crown</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 50 58%22%3E%3Cpath d=%22M4 58V21L9.5 3 15 21l5-18 5 18 5-18 5 18 5.5-18L46 21v37z%22/%3E%3Ccircle cx=%2217%22 cy=%2235%22 r=%224.4%22 fill=%22%23fff%22/%3E%3Ccircle cx=%2233%22 cy=%2235%22 r=%224.4%22 fill=%22%23fff%22/%3E%3C/svg%3E">
+<title>One King One Crown Online – Play Free on Your Phone or vs Bots</title>
+<meta name="description" content="Play One King One Crown online for free. 4–8 friends join on their phones with a room code, or play solo against bots. Bluff, bribe and betray your way to the crown. Unofficial fan adaptation.">
+<link rel="canonical" href="https://one-king-one-crown-a645.onrender.com/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="One King One Crown Online">
+<meta property="og:title" content="One King One Crown Online – Play Free on Your Phone or vs Bots">
+<meta property="og:description" content="Play One King One Crown online for free. 4–8 friends join on their phones with a room code, or play solo against bots. Bluff, bribe and betray your way to the crown. Unofficial fan adaptation.">
+<meta property="og:url" content="https://one-king-one-crown-a645.onrender.com/">
+<meta property="og:image" content="https://one-king-one-crown-a645.onrender.com/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="One King One Crown: play free online, 4–8 players or against bots">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="One King One Crown Online – Play Free on Your Phone or vs Bots">
+<meta name="twitter:description" content="Play One King One Crown online for free. 4–8 friends join on their phones with a room code, or play solo against bots. Bluff, bribe and betray your way to the crown. Unofficial fan adaptation.">
+<meta name="twitter:image" content="https://one-king-one-crown-a645.onrender.com/og.png">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"VideoGame","name":"One King One Crown Online","url":"https://one-king-one-crown-a645.onrender.com/","description":"Play One King One Crown online for free. 4–8 friends join on their phones with a room code, or play solo against bots. Bluff, bribe and betray your way to the crown. Unofficial fan adaptation.","genre":["Card game","Social deduction","Party game"],"numberOfPlayers":{"@type":"QuantitativeValue","minValue":4,"maxValue":8},"playMode":["MultiPlayer","SinglePlayer"],"gamePlatform":["Web browser","Mobile"],"applicationCategory":"Game","operatingSystem":"Any","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"GBP"},"license":"https://creativecommons.org/licenses/by-nc-sa/4.0/","isBasedOn":{"@type":"Game","name":"One King One Crown","url":"https://onecrown.store"}}</script>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%23000'/%3E%3Ccircle cx='50' cy='52' r='33' fill='%23c9a227'/%3E%3Ccircle cx='50' cy='52' r='25' fill='none' stroke='%23000' stroke-width='4'/%3E%3Cpath d='M33 60V42l8 8 9-13 9 13 8-8v18z' fill='%23000'/%3E%3C/svg%3E" type="image/svg+xml">
+<link rel="icon" href="/favicon-48.png" sizes="48x48" type="image/png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.webmanifest">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap" rel="stylesheet">
@@ -656,6 +675,56 @@ input { font: inherit; }
 #conn { position: fixed; left: 50%; top: max(10px, env(safe-area-inset-top)); transform: translate(-50%, -140%); z-index: 90; max-width: min(92vw, 420px); padding: 10px 16px; border-radius: 16px; background: var(--ink, #000); color: #fff; font-weight: 700; font-size: 14px; line-height: 1.35; text-align: center; transition: transform .3s var(--ease); pointer-events: none; }
 #conn.on { transform: translate(-50%, 0); }
 
+/* end-of-game awards */
+.end .btn.gold { background: var(--coin-hi, #f6d878); color: #000; }
+.awards { position: fixed; inset: 0; z-index: 80; background: #12110f; color: var(--card); display: flex; flex-direction: column; padding: max(16px, env(safe-area-inset-top)) 18px max(18px, env(safe-area-inset-bottom)); overflow-y: auto; perspective: 900px; }
+.aw-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+.aw-head h2 { font-size: 26px; font-weight: 900; margin: 0; color: var(--coin-hi, #f6d878); }
+.aw-count { font-weight: 800; color: #9b978d; }
+.awards .btn.ghost { background: transparent; color: var(--card); box-shadow: inset 0 0 0 2px var(--card); }
+.awards .btn:not(.ghost) { background: var(--card); color: #000; }
+.aw-stage { flex: 1; display: flex; align-items: center; justify-content: center; }
+.aw-stage .aw-card { width: min(320px, 86vw); padding: 28px 22px 26px; }
+.aw-stage .aw-fig { width: 96px; height: 112px; }
+.aw-stage .aw-t { font-size: 34px; }
+.aw-card { background: var(--card); color: #000; border-radius: 22px; padding: 16px 14px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 4px; box-shadow: 0 10px 30px rgba(0,0,0,.4); }
+.aw-card.king { background: var(--coin-hi, #f6d878); }
+.aw-card.mine { box-shadow: 0 0 0 4px var(--coin-hi, #f6d878), 0 10px 30px rgba(0,0,0,.4); }
+.aw-fig { width: 54px; height: 64px; margin-bottom: 6px; }
+.aw-fig svg { width: 100%; height: 100%; }
+.aw-t { font-weight: 900; font-size: 20px; line-height: 1.05; text-transform: uppercase; letter-spacing: -.01em; }
+.aw-n { font-weight: 800; font-size: 17px; }
+.aw-l { font-size: 14px; color: #3a3935; line-height: 1.3; }
+.aw-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; margin-bottom: 16px; }
+.aw-actions { display: grid; gap: 10px; width: 100%; max-width: 380px; margin: 14px auto 0; }
+
+/* spectators */
+.watchers { display: inline-flex; align-items: center; gap: 4px; height: 30px; padding: 0 9px; border-radius: 99px; border: 0; background: rgba(0,0,0,.06); color: var(--ink-2, #5c5a55); font: 800 13px inherit; cursor: pointer; align-self: center; }
+.watchers svg { width: 17px; height: 17px; }
+.watchers.hidden { display: none; }
+.watch-row { display: flex; align-items: center; gap: 8px; padding: 6px 2px; }
+.watch-row svg { width: 18px; height: 18px; flex: none; } .watch-row span { margin-left: auto; color: #77746c; font-size: 13px; }
+#game.spectating .hand-wrap, #game.spectating #meBar .gold, #game.spectating #myKnights { display: none; }
+#meFig.watch-eye { display: flex; align-items: center; justify-content: center; color: var(--ink, #000); }
+#meFig.watch-eye svg { width: 70%; height: auto; }
+.lobby .watching-line { margin: 10px 0 0; color: #77746c; font-size: 14px; display: flex; align-items: center; gap: 6px; }
+.lobby .watching-line svg { width: 16px; height: 16px; }
+
+/* sound & vibration settings */
+.fx-modal { position: fixed; inset: 0; z-index: 95; background: rgba(0,0,0,.45); display: flex; align-items: flex-end; justify-content: center; }
+.fx-panel { width: min(480px, 100%); background: var(--card, #fbfaf6); color: #000; border-radius: 24px 24px 0 0; padding: 20px 20px max(20px, env(safe-area-inset-bottom)); display: grid; gap: 6px; }
+@media (min-width: 700px) { .fx-modal { align-items: center; } .fx-panel { border-radius: 24px; } }
+.fx-panel h2 { margin: 0 0 6px; font-size: 24px; font-weight: 900; }
+.fx-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 12px 2px; border-bottom: 1.5px solid rgba(0,0,0,.08); cursor: pointer; }
+.fx-row span { display: grid; gap: 2px; } .fx-row b { font-size: 17px; } .fx-row small { color: #5c5a55; font-size: 13px; }
+.fx-row input { appearance: none; -webkit-appearance: none; width: 52px; height: 30px; border-radius: 99px; background: #c9c5bc; position: relative; flex: none; cursor: pointer; transition: background .2s; }
+.fx-row input::after { content: ''; position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.25); transition: transform .2s; }
+.fx-row input:checked { background: #000; } .fx-row input:checked::after { transform: translateX(22px); }
+.fx-row input:focus-visible { outline: 3px solid var(--coin, #d9ab2e); outline-offset: 2px; }
+.fx-panel .btn { margin-top: 12px; }
+.fx-link { justify-self: center; box-shadow: none !important; text-decoration: underline; font-size: 14px; opacity: .8; }
+@media (prefers-reduced-motion: reduce) { .fx-row input, .fx-row input::after { transition: none; } }
+
 </style>
 </head>
 <body>
@@ -830,7 +899,11 @@ input { font: inherit; }
       this.stack = []; this.prompt = null; this.promptSeq = 0;
       this.lastCard = null; this.winner = null; this.over = false; this.endReason = null;
       this.listeners = [];
+      // per-player tallies for the end-of-game awards
+      this.stats = {}; for (const p of this.players) this.stats[p.id] = { crownTurns: 0, seized: 0, rebellions: 0, betrayals: 0, betrayWins: 0, stolen: 0, robbed: 0, lostToBetrayal: 0, supported: 0, blocks: 0, bluffsCaught: 0, gifts: 0, peak: START_GOLD, biggestDrop: 0 };
     }
+    st(id) { return this.stats[id] || (this.stats[id] = { crownTurns: 0, seized: 0, rebellions: 0, betrayals: 0, betrayWins: 0, stolen: 0, robbed: 0, lostToBetrayal: 0, supported: 0, blocks: 0, bluffsCaught: 0, gifts: 0, peak: 0, biggestDrop: 0 }); }
+    noteGold(id, before) { const p = this.P(id); if (!p) return; const s = this.st(id); s.peak = Math.max(s.peak, p.gold); if (before - p.gold > s.biggestDrop) s.biggestDrop = before - p.gold; }
 
     // ------------------------------------------------ basics
     P(id) { return this.byId[id]; }
@@ -842,6 +915,7 @@ input { font: inherit; }
       this.endReason = reason;
       this.winner = this.kingId;
       this.standings = this.players.slice().sort((a, b) => b.gold - a.gold).map((p) => ({ id: p.id, name: p.name, gold: p.gold, king: p.id === this.kingId }));
+      this.awards = this.computeAwards();
       this.emit({ type: 'gameOver', winner: this.winner, reason });
     }
     name(id) { return id === 'bank' ? 'the Bank' : (this.byId[id] ? this.byId[id].name : '?'); }
@@ -885,7 +959,7 @@ input { font: inherit; }
     findCard(id, uid) { const p = this.P(id); return p.hand.find((c) => c.uid === uid) || p.kingHand.find((c) => c.uid === uid); }
 
     // ------------------------------------------------ gold
-    setGold(id, v) { this.P(id).gold = Math.max(0, Math.min(MAX_GOLD, v)); }
+    setGold(id, v) { const p = this.P(id); const before = p.gold; p.gold = Math.max(0, Math.min(MAX_GOLD, v)); this.noteGold(id, before); }
     gain(id, amt, why) {
       if (amt <= 0) return 0; const p = this.P(id); const before = p.gold; this.setGold(id, p.gold + amt);
       const d = p.gold - before; this.emit({ type: 'gold', from: 'bank', to: id, amount: amt, delta: d });
@@ -1081,11 +1155,35 @@ input { font: inherit; }
       }
     }
 
+    // End-of-game awards: each picks the top player for one tally (ties: richest at the end).
+    // Everyone gets at most one award besides the winner's crown, so more people get a moment.
+    computeAwards() {
+      const nm = (id) => this.name(id), out = [], used = new Set();
+      const rank = (f) => this.players.map((p) => ({ id: p.id, v: f(this.st(p.id), p) })).filter((x) => x.v > 0).sort((a, b) => b.v - a.v || this.P(b.id).gold - this.P(a.id).gold);
+      const add = (key, title, f, line, opts = {}) => {
+        const r = rank(f).filter((x) => opts.allowWinner || !used.has(x.id))[0]; if (!r || (opts.min && r.v < opts.min)) return;
+        used.add(r.id); out.push({ key, title, pid: r.id, value: r.v, line: line(r.v, this.st(r.id), r.id) });
+      };
+      if (this.winner) { used.add(this.winner); out.push({ key: 'lastKing', title: 'The Last King', pid: this.winner, value: this.P(this.winner).gold, line: `Held the crown at the end with ${this.P(this.winner).gold} gold.` }); }
+      const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+      const times = (n) => (n === 1 ? 'once' : n === 2 ? 'twice' : `${n} times`);
+      add('kingslayer', 'Kingslayer', (s) => s.seized * 10 + s.rebellions * 5, (v, s) => s.rebellions ? `Overthrew the King in open rebellion${s.rebellions > 1 ? `, ${times(s.rebellions)}` : ''}.` : `Took the crown ${times(s.seized)}.`, { allowWinner: true });
+      add('backstabber', 'The Backstabber', (s) => s.stolen + s.betrayWins, (v, s) => `${plural(s.betrayWins, 'successful betrayal')}, ${s.stolen} gold stolen.`);
+      add('mostBetrayed', 'Most Betrayed', (s) => s.lostToBetrayal + s.robbed, (v, s) => `Robbed ${times(s.robbed)}, ${s.lostToBetrayal} gold gone.`);
+      add('longestReign', 'Longest Reign', (s) => s.crownTurns, (v) => `Ruled for ${plural(v, 'turn')}.`, { min: 2 });
+      add('masterOfCoin', 'Master of Coin', (s) => s.gifts, (v) => `Handed out ${v} gold in deals.`, { min: 100 });
+      add('partnerInCrime', 'Partner in Crime', (s) => s.supported, (v) => `Backed ${plural(v, 'betrayal')}.`);
+      add('ironWall', 'The Iron Wall', (s) => s.blocks, (v) => `${plural(v, 'Knight')} turned away a betrayal.`);
+      add('caughtBluffing', 'Caught Bluffing', (s) => s.bluffsCaught, (v) => `${plural(v, 'fake Knight')} exposed.`);
+      add('hardestFall', 'The Hardest Fall', (s) => s.biggestDrop, (v) => `Lost ${v} gold in one blow.`, { min: 300 });
+      return out;
+    }
+
     finish() {
       this.checkCrown(); // the King is always the richest player when the game ends
       this.phase = 'over'; this.over = true; this.prompt = null;
       const standings = this.players.slice().sort((a, b) => b.gold - a.gold).map((p) => ({ id: p.id, name: p.name, gold: p.gold, king: p.id === this.kingId }));
-      this.winner = this.kingId; this.standings = standings;
+      this.winner = this.kingId; this.standings = standings; this.awards = this.computeAwards();
       this.emit({ type: 'gameOver', winner: this.kingId });
       this.say(`${this.name(this.kingId)} ends the game as King and wins.`, 'round');
     }
@@ -1094,6 +1192,7 @@ input { font: inherit; }
 
     *takeTurn(pid) {
       this.turnId = pid; this.turnNo++;
+      if (pid === this.kingId) this.st(pid).crownTurns++;
       const p = this.P(pid);
       // statuses that last "until your next turn"
       this.statuses = this.statuses.filter((s) => !((s.type === 'kingsEye' || s.type === 'tides') && s.by === pid));
@@ -1497,7 +1596,7 @@ input { font: inherit; }
       const isKingB = card.key === 'betrayKing';
       if (isKingB) target = this.kingId;
       this.lastCard = { key: card.key, by: pid };
-      this.emit({ type: 'betray', pid, target, key: card.key });
+      this.emit({ type: 'betray', pid, target, key: card.key }); this.st(pid).betrayals++;
       this.announce(isKingB ? 'Betray the King' : 'Betrayal', isKingB ? `${me.name} moves against King ${this.name(target)}! Two players must support it.` : `${me.name} betrays ${this.name(target)}! Another noble must support it.`, 'betray', { pid, target });
       // hindsight bets
       if (!isKingB) for (const s of this.statuses.filter((s) => s.type === 'bet' && s.kind === 'hindsight' && s.backed === pid)) {
@@ -1510,6 +1609,7 @@ input { font: inherit; }
       const supporters = Object.keys(sup).filter((x) => sup[x] === 'support');
       this.discard(card);
       if (supporters.length < need) { this.announce('No support', `The ${isKingB ? 'rebellion' : 'betrayal'} fizzles.`, 'dim'); this.emit({ type: 'fizzle', pid }); return; }
+      for (const x of supporters) this.st(x).supported++;
       this.say(`${supporters.map((x) => this.name(x)).join(' & ')} ${supporters.length > 1 ? 'support' : 'supports'} it.`, 'betray');
       if (!isKingB) {
         const tp = this.P(target);
@@ -1523,11 +1623,13 @@ input { font: inherit; }
           const kn = tp.knights.splice(idx, 1)[0]; this.discard(kn.card);
           const real = kn.card.key === 'knight' || kn.card.key === 'kKnight';
           this.emit({ type: 'flip', pid: target, key: kn.card.key, real });
-          if (real) { this.announce('Knight!', `${tp.name}'s Knight blocks the betrayal.`, 'block'); return; }
+          if (real) { this.st(target).blocks++; this.announce('Knight!', `${tp.name}'s Knight blocks the betrayal.`, 'block'); return; }
+          this.st(target).bluffsCaught++;
           this.announce('Bluff!', `${tp.name}'s "Knight" was ${CARDS[kn.card.key].name}.`, 'betray');
         }
         this.emit({ type: 'heist', from: target, to: pid });
-        this.take(target, pid, tp.gold, { by: pid, betrayal: true, why: 'Betrayal' });
+        const got = this.take(target, pid, tp.gold, { by: pid, betrayal: true, why: 'Betrayal' });
+        this.st(pid).betrayWins++; this.st(pid).stolen += got; this.st(target).robbed++; this.st(target).lostToBetrayal += got;
         this.checkCrown();
         return;
       }
@@ -1549,6 +1651,7 @@ input { font: inherit; }
       if (total <= 3) {
         this.announce('The King falls!', `${me.name} seizes the crown (roll ${total}).`, 'crown');
         for (const m of mods) if (m.side === 1) this.lose(m.pid, 300, 'King Maker');
+        this.st(pid).betrayWins++; this.st(pid).rebellions++;
         this.makeKing(pid, { swap: true });
       } else {
         this.announce('The King endures', `Roll ${total}. The King gains 200.`, 'crown');
@@ -1561,7 +1664,7 @@ input { font: inherit; }
     makeKing(pid, { swap, first } = {}) {
       const old = this.kingId; const np = this.P(pid);
       const bomb = np.hand.findIndex((c) => c.key === 'royalBomb'); if (bomb >= 0) { this.discard(np.hand.splice(bomb, 1)[0]); this.say('The Royal Bomb is defused by the crown.', 'dim'); }
-      if (old && swap) { const op = this.P(old); const g1 = op.gold, g2 = np.gold; op.gold = g2; np.gold = g1; this.emit({ type: 'swapGold', a: old, b: pid }); this.say(`${op.name} and ${np.name} swap gold.`, 'gold'); }
+      if (old && swap) { const op = this.P(old); const g1 = op.gold, g2 = np.gold; op.gold = g2; np.gold = g1; this.noteGold(old, g1); this.noteGold(pid, g2); this.emit({ type: 'swapGold', a: old, b: pid }); this.say(`${op.name} and ${np.name} swap gold.`, 'gold'); }
       if (old) {
         // the two swap cards: the new King takes the crown cards, the old King takes the noble cards
         const op = this.P(old); const crown = op.kingHand;
@@ -1576,7 +1679,7 @@ input { font: inherit; }
         this.drawKing(pid, KING_START);
       }
       this.kingId = pid;
-      this.emit({ type: 'crown', from: old || null, to: pid });
+      this.emit({ type: 'crown', from: old || null, to: pid }); if (old && !first) this.st(pid).seized++;
       if (!first) this.say(`${np.name} is the new King.`, 'crown'); else this.announce('A King is crowned', `${np.name} takes the throne.`, 'crown', { target: pid });
       // become-king cleanup
       // Knights stay where they lie. The old King, who now sits in that seat, inherits them but can't check
@@ -1766,7 +1869,7 @@ input { font: inherit; }
         if (amt > me.gold) return { ok: false, error: "You don't have that much" };
         const room = NEGO_CAP - (this.negoRecv[to.id] || 0);
         if (amt > room) return { ok: false, error: room > 0 ? `${to.name} can only receive ${room} more this negotiation` : `${to.name} can't receive more gold this negotiation` };
-        const moved = this.pay(pid, to.id, amt, 'deal');
+        const moved = this.pay(pid, to.id, amt, 'deal'); this.st(pid).gifts += moved;
         this.negoRecv[to.id] = (this.negoRecv[to.id] || 0) + moved;
         this.emit({ type: 'deal', kind: 'gold', from: pid, to: to.id, amount: moved });
         this.checkCrown();
@@ -1851,7 +1954,7 @@ input { font: inherit; }
       };
       const v = {
         you: pid, phase: this.phase, round: this.round, dir: this.dir, kingId: this.kingId, turnId: this.turnId,
-        playsLeft: this.playsLeft, over: this.over, winner: this.winner, endReason: this.endReason, standings: this.standings || null,
+        playsLeft: this.playsLeft, over: this.over, winner: this.winner, endReason: this.endReason, standings: this.standings || null, awards: this.over ? (this.awards || []) : null,
         lastCard: this.lastCard,
         offers: (this.offers || []).filter((o) => o.from === pid || o.to === pid).map((o) => {
           const card = (this.P(o.from).hand.find((x) => x.uid === o.uid) || {});
@@ -1976,6 +2079,8 @@ input { font: inherit; }
     constructor(code, opts = {}) {
       this.code = code;
       this.members = []; // {id, name, bot, token, connected, color}
+      // Spectators see only what everyone at the table can see: never a hand. They're seated in the next game.
+      this.spectators = []; // {id, name, token, connected, seatNext}
       this.hostId = null;
       this.game = null;
       this.settings = { negotiationSecs: 120 };
@@ -1990,15 +2095,51 @@ input { font: inherit; }
     nextColor() { return COLORS.find((c) => !this.usedColors().includes(c)) || COLORS[this.members.length % COLORS.length]; }
 
     join(name, token) {
-      let m = token && this.members.find((x) => x.token === token);
+      let m = token && this.members.find((x) => x.token === token && !x.standIn);
       if (m) { m.connected = true; m.left = false; clearTimeout(m._grace); if (this.game && this.game.P(m.id)) this.game.P(m.id).connected = true; if (name && !this.game) m.name = name; this.changed(); return m; }
-      if (this.game) return null;
-      if (this.members.length >= 8) return null;
+      const s = token && this.spectators.find((x) => x.token === token);
+      if (s) { s.connected = true; clearTimeout(s._grace); this.changed(); return s; }
+      // a game in progress or a full table: come in and watch
+      if (this.game || this.members.length >= 8) return this.addSpectator(name, token);
       m = { id: this.newId(), name: (name || 'Noble').slice(0, 18), bot: false, token: token || Math.random().toString(36).slice(2), connected: true, color: this.nextColor() };
       this.members.push(m);
       if (!this.hostId) this.hostId = m.id;
       this.changed();
       return m;
+    }
+    addSpectator(name, token) {
+      if (this.spectators.length >= Room.MAX_SPECTATORS) return null;
+      const s = { id: 's' + (++this.idSeq) + Math.random().toString(36).slice(2, 6), name: (name || 'Noble').slice(0, 18), token: token || Math.random().toString(36).slice(2), connected: true, spectator: true, seatNext: true };
+      this.spectators.push(s); if (!this.hostId) this.hostId = s.id;
+      this.changed(); return s;
+    }
+    spectator(id) { return this.spectators.find((s) => s.id === id); }
+    // A player steps out to watch. Mid-game a bot takes over their seat so the game carries on.
+    watch(id) {
+      const m = this.members.find((x) => x.id === id && !x.bot); if (!m) return null;
+      const s = { id: 's' + (++this.idSeq) + Math.random().toString(36).slice(2, 6), name: m.name, token: m.token, connected: true, spectator: true, seatNext: true };
+      clearTimeout(m._grace);
+      if (this.game && !this.game.over) {
+        m.bot = true; m.standIn = s.id; m.token = null; m.connected = true; m.left = false;
+        const gp = this.game.P(m.id); gp.bot = true; gp.connected = true;
+        this.game.say(`${m.name} steps away to watch. A bot plays their seat.`, 'dim');
+        this._lastPromptId = null; // let the bot answer anything it's waiting on
+      } else {
+        this.members = this.members.filter((x) => x !== m);
+      }
+      this.spectators.push(s);
+      if (this.hostId === id) { const h = this.members.find((x) => !x.bot && x.connected); this.hostId = h ? h.id : s.id; }
+      this.changed(); return s;
+    }
+    setSeatNext(id, on) {
+      const s = this.spectator(id); if (!s) return;
+      s.seatNext = !!on;
+      // between games there's no need to wait: take a free seat now
+      if (on && !this.game && this.members.length < 8) {
+        this.spectators = this.spectators.filter((x) => x !== s);
+        this.members.push({ id: s.id, name: s.name, bot: false, token: s.token, connected: true, color: this.nextColor() });
+      }
+      this.changed();
     }
     addBot() {
       if (this.game || this.members.length >= 8) return null;
@@ -2014,6 +2155,13 @@ input { font: inherit; }
       this.changed();
     }
     disconnect(id, opts = {}) {
+      const sp = this.spectator(id);
+      if (sp) {
+        if (opts.left) this.spectators = this.spectators.filter((x) => x !== sp);
+        else { sp.connected = false; clearTimeout(sp._grace); sp._grace = setTimeout(() => { if (!sp.connected) { this.spectators = this.spectators.filter((x) => x !== sp); this.changed(); } }, Room.GRACE_MS); }
+        if (this.hostId === id) { const h = this.members.find((x) => !x.bot && x.connected) || this.spectators.find((x) => x.connected); this.hostId = h ? h.id : null; }
+        this.changed(); return;
+      }
       const m = this.members.find((x) => x.id === id); if (!m) return;
       m.connected = false;
       if (this.game && this.game.P(id)) this.game.P(id).connected = false;
@@ -2055,10 +2203,23 @@ input { font: inherit; }
       this.changed();
       return { ok: true };
     }
-    restart() { this.stopTimers(); this.game = null; this.members = this.members.filter((m) => m.bot || m.connected); this.changed(); }
+    restart() {
+      this.stopTimers(); this.game = null;
+      // stand-in bots step aside, connected players stay, and spectators who want a seat take the free ones
+      this.members = this.members.filter((m) => !m.standIn && (m.bot || m.connected));
+      for (const s of this.spectators.filter((x) => x.connected && x.seatNext)) {
+        if (this.members.length >= 8) { const b = this.members.findIndex((m) => m.bot); if (b < 0) break; this.members.splice(b, 1); }
+        this.members.push({ id: s.id, name: s.name, bot: false, token: s.token, connected: true, color: this.nextColor() });
+        this.spectators = this.spectators.filter((x) => x !== s);
+      }
+      this.spectators = this.spectators.filter((x) => x.connected);
+      if (!this.members.some((m) => m.id === this.hostId)) { const h = this.members.find((m) => !m.bot) || this.spectators[0]; this.hostId = h ? h.id : null; }
+      this.changed();
+    }
 
     act(pid, action) {
       if (!this.game) return { ok: false, error: 'Not started' };
+      if (!this.game.P(pid)) return { ok: false, error: 'You’re watching this game' };
       const r = this.game.act(pid, action);
       if (r.ok) this.changed();
       return r;
@@ -2128,7 +2289,9 @@ input { font: inherit; }
     lobbyView(forId) {
       return {
         code: this.code, hostId: this.hostId, you: forId, started: !!this.game, settings: this.settings,
-        members: this.members.map((m) => ({ id: m.id, name: m.name, bot: m.bot, connected: m.connected, color: m.color })),
+        members: this.members.map((m) => ({ id: m.id, name: m.name, bot: m.bot, connected: m.connected, color: m.color, standIn: !!m.standIn })),
+        spectators: this.spectators.filter((s) => s.connected).map((s) => ({ id: s.id, name: s.name, seatNext: s.seatNext })),
+        spectating: !!this.spectator(forId),
       };
     }
     viewFor(id) {
@@ -2138,6 +2301,7 @@ input { font: inherit; }
     }
   }
   Room.GRACE_MS = 120000;
+  Room.MAX_SPECTATORS = 20;
   return { Room, COLORS };
 });
 
@@ -2154,7 +2318,88 @@ input { font: inherit; }
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const store = { get(k, d) { try { const v = localStorage.getItem('okoc.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('okoc.' + k, JSON.stringify(v)); } catch (e) {} }, del(k) { try { localStorage.removeItem('okoc.' + k); } catch (e) {} } };
   const reduceMotion = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const buzz = (p) => { try { navigator.vibrate && navigator.vibrate(p); } catch (e) {} };
+  // ------------------------------------------------------------------ sound and haptics
+  // Both can be switched off (Sound & vibration, from the speaker button). Saved on this device.
+  const FX = { sound: store.get('sound', true), haptics: store.get('haptics', true), ctx: null, vol: null };
+  // Haptics: Android uses the Vibration API. iPhones don't support it, but Safari (iOS 18+) gives a tap
+  // when a native switch toggles, so we flick a hidden one. Best effort; does nothing elsewhere.
+  let iosSwitch = null;
+  function iosTap() {
+    try {
+      if (!iosSwitch) { const l = document.createElement('label'); l.setAttribute('aria-hidden', 'true'); l.style.cssText = 'position:fixed;left:-99px;top:0;opacity:0;pointer-events:none'; const i = document.createElement('input'); i.type = 'checkbox'; i.setAttribute('switch', ''); l.appendChild(i); document.body.appendChild(l); iosSwitch = l; }
+      iosSwitch.click();
+    } catch (e) {}
+  }
+  const buzz = (p) => {
+    if (!FX.haptics) return;
+    try {
+      if (navigator.vibrate) { navigator.vibrate(p); return; }
+      const pulses = Array.isArray(p) ? Math.ceil(p.length / 2) : 1; let t = 0;
+      for (let k = 0; k < Math.min(pulses, 3); k++) { setTimeout(iosTap, t); t += 110; }
+    } catch (e) {}
+  };
+  function audio() {
+    if (!FX.sound) return null;
+    try {
+      if (!FX.ctx) { const A = window.AudioContext || window.webkitAudioContext; if (!A) return null; FX.ctx = new A(); FX.vol = FX.ctx.createGain(); FX.vol.gain.value = 0.5; FX.vol.connect(FX.ctx.destination); }
+      if (FX.ctx.state === 'suspended') FX.ctx.resume();
+      return FX.ctx;
+    } catch (e) { return null; }
+  }
+  // browsers only allow sound after a tap: wake the audio on the first one
+  ['pointerdown', 'keydown'].forEach((ev) => addEventListener(ev, () => { if (FX.sound) audio(); }, { once: true, passive: true }));
+  function tone(freq, start, dur, { type = 'sine', vol = 0.25, to = null, attack = 0.005 } = {}) {
+    const a = audio(); if (!a) return; const t = a.currentTime + start;
+    const o = a.createOscillator(), g = a.createGain(); o.type = type; o.frequency.setValueAtTime(freq, t); if (to) o.frequency.exponentialRampToValueAtTime(to, t + dur);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + attack); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(FX.vol); o.start(t); o.stop(t + dur + 0.02);
+  }
+  function noise(start, dur, { vol = 0.2, freq = 2000, q = 1, type = 'bandpass', to = null } = {}) {
+    const a = audio(); if (!a) return; const t = a.currentTime + start;
+    const n = Math.max(1, Math.floor(a.sampleRate * dur)), buf = a.createBuffer(1, n, a.sampleRate), d = buf.getChannelData(0); for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
+    const s = a.createBufferSource(); s.buffer = buf; const f = a.createBiquadFilter(); f.type = type; f.frequency.setValueAtTime(freq, t); if (to) f.frequency.exponentialRampToValueAtTime(to, t + dur); f.Q.value = q;
+    const g = a.createGain(); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    s.connect(f); f.connect(g); g.connect(FX.vol); s.start(t); s.stop(t + dur);
+  }
+  const SFX = {
+    coin(n = 1) { for (let k = 0; k < Math.min(n, 4); k++) { const s = k * 0.07; tone(1975, s, 0.18, { vol: 0.12 }); tone(2637, s + 0.02, 0.22, { vol: 0.08 }); } },
+    card() { noise(0, 0.16, { vol: 0.18, freq: 1800, to: 700, q: 0.8 }); },
+    turn() { tone(784, 0, 0.22, { type: 'triangle', vol: 0.18 }); tone(1175, 0.12, 0.35, { type: 'triangle', vol: 0.16 }); },
+    crown() { [523, 659, 784, 1047].forEach((f, k) => tone(f, k * 0.11, 0.5, { type: 'triangle', vol: 0.16 })); tone(1568, 0.44, 0.7, { vol: 0.06 }); },
+    betray() { tone(110, 0, 0.35, { type: 'sawtooth', vol: 0.12, to: 55 }); noise(0, 0.3, { vol: 0.2, freq: 900, to: 200, type: 'lowpass' }); tone(740, 0.05, 0.25, { type: 'square', vol: 0.05, to: 370 }); },
+    block() { [523, 1046, 1568, 2093].forEach((f, k) => tone(f * (1 + k * 0.004), 0, 0.45, { type: 'square', vol: 0.035 })); noise(0, 0.08, { vol: 0.15, freq: 4000 }); },
+    bluff() { tone(392, 0, 0.18, { type: 'triangle', vol: 0.14 }); tone(311, 0.16, 0.18, { type: 'triangle', vol: 0.14 }); tone(233, 0.32, 0.4, { type: 'triangle', vol: 0.14, to: 200 }); },
+    dice() { for (let k = 0; k < 5; k++) noise(k * 0.06 + Math.random() * 0.02, 0.04, { vol: 0.22, freq: 2500 + Math.random() * 1500, q: 2 }); },
+    bomb() { noise(0, 0.9, { vol: 0.5, freq: 600, to: 60, type: 'lowpass' }); tone(70, 0, 0.8, { type: 'sine', vol: 0.3, to: 35 }); },
+    round() { tone(659, 0, 0.6, { vol: 0.1 }); tone(988, 0.02, 0.8, { vol: 0.06 }); },
+    flip() { noise(0, 0.07, { vol: 0.15, freq: 3000, q: 1.5 }); },
+    award() { [1047, 1319, 1568, 2093].forEach((f, k) => tone(f, k * 0.06, 0.35, { vol: 0.08 })); },
+    win() { this.crown(); [784, 988, 1175, 1568].forEach((f, k) => tone(f, 0.6 + k * 0.09, 0.6, { type: 'triangle', vol: 0.1 })); },
+    tick() { tone(1400, 0, 0.05, { type: 'square', vol: 0.04 }); },
+  };
+  const play = (name, ...a) => { try { if (FX.sound && SFX[name]) SFX[name](...a); } catch (e) {} };
+  // Its own small panel so it works on every screen (home, lobby and in game), not just at the table.
+  function openSoundSettings() {
+    $$('.fx-modal').forEach((x) => x.remove());
+    const row = (k, label, sub) => `<label class="fx-row"><span><b>${label}</b><small>${sub}</small></span><input type="checkbox" role="switch" data-fx="${k}" ${FX[k] ? 'checked' : ''}></label>`;
+    const el = document.createElement('div'); el.className = 'fx-modal'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Sound and vibration');
+    el.innerHTML = `<div class="fx-panel"><h2>Sound & vibration</h2>${row('sound', 'Sound effects', 'Coins, cards, the crown and betrayals.')}${row('haptics', 'Vibration', navigator.vibrate ? 'Little buzzes for your turn and big moments.' : 'On iPhone this works in Safari on iOS 18 or later.')}<button class="btn wide" data-x>Done</button></div>`;
+    const close = () => { el.remove(); removeEventListener('keydown', onKey); };
+    const onKey = (e) => { if (e.key === 'Escape') close(); };
+    el.onclick = (e) => { if (e.target === el) close(); };
+    document.body.appendChild(el); addEventListener('keydown', onKey);
+    $$('[data-fx]', el).forEach((i) => i.onchange = () => {
+      FX[i.dataset.fx] = i.checked; store.set(i.dataset.fx, i.checked); updateFxButtons();
+      if (i.dataset.fx === 'sound' && i.checked) play('coin', 2); if (i.dataset.fx === 'haptics' && i.checked) buzz(40);
+    });
+    $('[data-x]', el).onclick = close; $('[data-fx]', el).focus();
+  }
+  addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('[data-fxbtn],[data-fxbtn-text]'); if (b) openSoundSettings(); });
+  function fxIcon() {
+    const on = FX.sound;
+    return `<svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z" fill="#000"/>${on ? '<path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="#000" stroke-width="2.2" stroke-linecap="round"/>' : '<path d="M16 9l5 6M21 9l-5 6" stroke="#000" stroke-width="2.2" stroke-linecap="round"/>'}</svg>`;
+  }
+  function updateFxButtons() { $$('[data-fxbtn]:not([data-fxbtn-text])').forEach((b) => { b.innerHTML = fxIcon(); b.setAttribute('aria-label', `Sound & vibration (sound ${FX.sound ? 'on' : 'off'}, vibration ${FX.haptics ? 'on' : 'off'})`); }); }
 
   // ------------------------------------------------------------------ art
   let figSeq = 0;
@@ -2316,7 +2561,8 @@ input { font: inherit; }
   // ------------------------------------------------------------------ state routing
   App.onState = function (v) {
     App.offset = (v.now || Date.now()) - Date.now();
-    App.lobby = v.lobby; App.me = v.lobby.you;
+    App.lobby = v.lobby; App.me = v.lobby.you; App.spectating = !!v.lobby.spectating;
+    noticeSpectators(v.lobby);
     if (v.game) {
       const first = App.screen !== 'game' || !App.v;
       App.v = v.game;
@@ -2368,6 +2614,7 @@ input { font: inherit; }
           <div class="field"><label>Bots at your table</label><div class="bots-pick" id="bots">${[3, 4, 5, 6, 7].map((n) => `<button data-n="${n}" class="${n === bots ? 'on' : ''}">${n}</button>`).join('')}</div></div>
           <button class="btn ${ONLINE ? 'ghost' : ''} wide" id="solo">Play against bots</button>
           <button class="btn ghost small" id="rulesBtn" style="justify-self:center;box-shadow:none;text-decoration:underline">New here? Learn to play</button>
+          <button class="btn ghost small fx-link" data-fxbtn-text>Sound & vibration</button>
         </div>
         <p class="foot">Unofficial fan adaptation of <a href="https://onecrown.store" target="_blank" rel="noopener">One King One Crown</a> by Yancey International. Adapted for digital play. Free and non-commercial, with anonymous visit counts (no cookies). Shared under <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener">CC BY-NC-SA 4.0</a>.</p>
       </main>`;
@@ -2394,6 +2641,7 @@ input { font: inherit; }
     if (!r.ok) { toast(r.error || 'Could not join'); return r; }
     store.set('session', { code: r.code, token: r.token });
     history.replaceState(null, '', location.pathname + '?room=' + r.code);
+    if (r.spectating) toast('A game is in progress. You’re watching, and you’ll be seated in the next game.');
     return r;
   }
 
@@ -2437,7 +2685,7 @@ input { font: inherit; }
     const joinUrl = `${base}/?room=${L.code}`;
     $('#app').innerHTML = `
       <main class="lobby">
-        <div class="top"><button class="icon-btn" id="leave" aria-label="Leave">${ICON.back}</button><button class="icon-btn" id="rulesBtn" aria-label="How to play">${ICON.book}</button></div>
+        <div class="top"><button class="icon-btn" id="leave" aria-label="Leave">${ICON.back}</button><button class="icon-btn" data-fxbtn aria-label="Sound & vibration" style="margin-left:auto">${fxIcon()}</button><button class="icon-btn" id="rulesBtn" aria-label="How to play">${ICON.book}</button></div>
         ${App.mode === 'online' ? `
           <div class="room-code display">${esc(L.code)}</div>
           <p class="hint">${lobbyInfo && lobbyInfo.online ? 'Everyone plays on their own phone. Send them the link, or let them scan the code.' : 'Everyone joins on their own phone. Same Wi-Fi as the host laptop.'}</p>
@@ -2447,6 +2695,8 @@ input { font: inherit; }
           ${L.members.map((m) => `<div class="member"><div class="fig" style="--c:${m.color}">${figureSVG(false)}</div><div class="nm">${esc(m.name)}</div><div class="tagline">${m.id === L.hostId ? 'Host' : m.bot ? 'Bot' : m.connected ? 'Ready' : 'Away'}${m.id === App.me ? ' · you' : ''}</div><span style="position:absolute;left:12px;top:12px;width:10px;height:10px;border-radius:50%;background:${m.color}"></span>${host && m.id !== App.me ? `<button class="x" data-kick="${m.id}" aria-label="Remove ${esc(m.name)}">×</button>` : ''}</div>`).join('')}
           ${host && n < 8 ? `<button class="member empty" id="addBot">+ Add a bot</button>` : ''}
         </div>
+        ${(L.spectators || []).length ? `<p class="watching-line">${EYE}<span>Watching: ${L.spectators.map((s) => esc(s.id === App.me ? 'you' : s.name)).join(', ')}</span></p>` : ''}
+        ${L.spectating ? `<div class="actions" style="margin-top:12px"><button class="btn wide" id="sitDown" ${n >= 8 ? 'disabled' : ''}>${n >= 8 ? 'Table is full' : 'Take a seat'}</button></div>` : ''}
         ${host ? `<div class="settings">Negotiation time <span class="seg" id="nego">${[30, 60, 90, 120].map((s) => `<button data-s="${s}" class="${L.settings.negotiationSecs === s ? 'on' : ''}">${({ 30: '30s', 60: '1 min', 90: '90s', 120: '2 min' })[s]}</button>`).join('')}</span></div>` : ''}
         <div class="actions">
           ${host ? `<button class="btn wide" id="start" ${n < 4 ? 'disabled' : ''}>${n < 4 ? `Need ${4 - n} more to start` : `Start with ${n} players`}</button>` : `<p class="hint" style="text-align:center">Waiting for the host to start…</p>`}
@@ -2456,6 +2706,7 @@ input { font: inherit; }
     startBlinking();
     $('#leave').onclick = () => { App.net.call('leave'); store.del('session'); history.replaceState(null, '', location.pathname); App.go('home'); };
     $('#rulesBtn').onclick = () => openWalkthrough(true);
+    const sd = $('#sitDown'); if (sd) sd.onclick = () => App.net.call('seatNext', { on: true });
     const sl = $('#shareLink'); if (sl) sl.onclick = async () => {
       try { if (navigator.share) await navigator.share({ title: 'One King One Crown', text: `Join my table: code ${L.code}`, url: joinUrl }); else { await navigator.clipboard.writeText(joinUrl); toast('Link copied'); } }
       catch (e) { if (e && e.name !== 'AbortError') toast(joinUrl); }
@@ -2484,7 +2735,9 @@ input { font: inherit; }
         <div class="timebar" id="timebar"><i></i></div>
         <header class="hdr">
           <div class="phase"><div class="t" id="phT"></div><div class="s" id="phS"></div></div>
+          <button class="watchers hidden" id="watchers" aria-label="Spectators"></button>
           <button class="icon-btn" id="leaveGame" aria-label="${App.lobby.hostId === App.me ? 'End game' : 'Leave game'}" title="${App.lobby.hostId === App.me ? 'End game' : 'Leave game'}">${ICON.exit}</button>
+          <button class="icon-btn" data-fxbtn aria-label="Sound & vibration">${fxIcon()}</button>
           <button class="icon-btn" id="logBtn" aria-label="Game log">${ICON.logbook}</button>
           <button class="icon-btn" id="rulesBtn" aria-label="How to play">${ICON.book}</button>
         </header>
@@ -2519,6 +2772,27 @@ input { font: inherit; }
     $('#rulesBtn').onclick = () => openWalkthrough(true);
     // End/leave asks first, in-app (browser confirm() is blocked on some phones and in the Claude link)
     $('#leaveGame').onclick = () => {
+      if (App.spectating) {
+        openSheet(`<h2>Stop watching?</h2><p class="sub">You can come back with the same link.</p><div class="opts"><button class="btn wide" data-yes>Leave table</button><button class="btn ghost wide" data-x>Keep watching</button></div>`, 'info');
+        $('#sheet [data-x]').onclick = () => closeSheet();
+        $('#sheet [data-yes]').onclick = () => { closeSheet(); App.net.call('leave'); store.del('session'); history.replaceState(null, '', location.pathname); App.go('home'); };
+        return;
+      }
+      if (App.mode === 'online' && App.v && !App.v.over) {
+        const host = App.lobby.hostId === App.me;
+        openSheet(`<h2>Leave this game?</h2><p class="sub">Watch instead: a bot plays your seat, you keep watching, and you’re seated again in the next game.</p>
+          <div class="opts"><button class="btn wide" data-watch>Watch instead</button>
+          <button class="btn blood wide" data-yes>${host ? 'End the game for everyone' : 'Leave the table'}</button>
+          <button class="btn ghost wide" data-x>Keep playing</button></div>`, 'info');
+        $('#sheet [data-x]').onclick = () => closeSheet();
+        $('#sheet [data-watch]').onclick = async () => { closeSheet(); const r = await App.net.call('watch'); if (r && r.ok) toast('You’re watching. A bot is playing your seat.'); else if (r) toast(r.error); };
+        $('#sheet [data-yes]').onclick = async () => {
+          closeSheet();
+          if (host) { const r = await App.net.call('endGame'); if (r && r.ok === false) toast(r.error); return; }
+          App.net.call('leave'); store.del('session'); history.replaceState(null, '', location.pathname); App.go('home');
+        };
+        return;
+      }
       const host = App.lobby.hostId === App.me;
       openSheet(`<h2>${host ? 'End the game for everyone?' : 'Leave this game?'}</h2><p class="sub">${host ? 'Everyone sees the final standings straight away.' : 'Your seat plays itself until you rejoin with the same link.'}</p><div class="opts"><button class="btn blood wide" data-yes>${host ? 'End game' : 'Leave game'}</button><button class="btn ghost wide" data-x>Keep playing</button></div>`, 'info', 'leave');
       $('#sheet [data-x]').onclick = () => closeSheet();
@@ -2544,7 +2818,10 @@ input { font: inherit; }
   function renderGame() {
     const v = App.v; if (!v || !$('#game')) return;
     renderHeader(v); renderSeats(v); renderCenter(v); renderStatuses(v); renderOrder(v);
-    renderMe(v); renderHand(v); renderActionbar(v); renderPrompt(v); renderOffers(v);
+    $('#game').classList.toggle('spectating', !!App.spectating);
+    renderWatchers();
+    if (App.spectating) { renderWatchingBar(v); $('#hand').innerHTML = ''; } else { renderMe(v); renderHand(v); renderPrompt(v); renderOffers(v); }
+    renderActionbar(v);
     aimEyes(v);
     processEvents(v.events);
     renderTicker(v);
@@ -2571,7 +2848,8 @@ input { font: inherit; }
   function seatLayout(v) {
     const others = []; const n = v.players.length;
     const meIdx = v.players.findIndex((p) => p.id === App.me);
-    for (let i = 1; i < n; i++) others.push(v.players[(meIdx + i) % n]);
+    if (meIdx < 0) others.push(...v.players); // spectators: everyone sits round the table
+    else for (let i = 1; i < n; i++) others.push(v.players[(meIdx + i) % n]);
     // Seats go round the actual table area, spaced evenly by distance (not angle) so that
     // wide laptops and narrow phones both keep players apart; crowded tables shrink the seats.
     const k = others.length; const pos = {};
@@ -2662,6 +2940,28 @@ input { font: inherit; }
     if (isN) $('#negoLbl').textContent = `Negotiate out loud · ${(p.skips || []).length}/${v.players.length} ready`;
   }
 
+  // ------------------------------------------------------------------ spectators
+  // Players get a quiet eye in the header (tap for names) and a soft note when someone starts watching.
+  const EYE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="3.2" fill="currentColor"/></svg>';
+  let seenWatchers = null;
+  function noticeSpectators(lobby) {
+    const list = (lobby && lobby.spectators) || []; const ids = new Set(list.map((s) => s.id));
+    if (seenWatchers && App.screen === 'game') for (const s of list) if (!seenWatchers.has(s.id) && s.id !== App.me) toast(`${s.name} is watching`);
+    seenWatchers = ids;
+  }
+  function renderWatchers() {
+    const b = $('#watchers'); if (!b) return; const list = (App.lobby.spectators || []).filter((s) => s.id !== App.me);
+    b.classList.toggle('hidden', !list.length); b.innerHTML = EYE + `<span>${list.length}</span>`;
+    b.title = list.length ? 'Watching: ' + list.map((s) => s.name).join(', ') : '';
+    b.onclick = () => openSheet(`<h2>Watching</h2><p class="sub">Spectators see the table, gold and played cards. They never see anyone’s hand.</p><div class="opts">${list.map((s) => `<div class="watch-row">${EYE}<b>${esc(s.name)}</b><span>${s.seatNext ? 'joins next game' : 'just watching'}</span></div>`).join('')}</div><div class="opts" style="margin-top:10px"><button class="btn ghost wide" data-x>Close</button></div>`, 'info'), setTimeout(() => { const x = $('#sheet [data-x]'); if (x) x.onclick = () => closeSheet(); });
+  }
+  function renderWatchingBar(v) {
+    const f = $('#meFig'); if (f.dataset.k !== 'watch') { f.dataset.k = 'watch'; f.className = 'fig watch-eye'; f.innerHTML = EYE; }
+    $('#meName').textContent = 'You’re watching';
+    $('#meRole').textContent = 'You can’t see anyone’s hand';
+    $('#myKnights').innerHTML = ''; $('#meGold').textContent = ''; $('#meGoldBar').style.width = '0';
+  }
+
   function renderMe(v) {
     const me = P(App.me); if (!me) return;
     const isK = me.id === v.kingId;
@@ -2747,6 +3047,10 @@ input { font: inherit; }
     const bar = $('#actionbar'); const p = v.prompt;
     let html = '';
     if (v.over) html = '';
+    else if (App.spectating) {
+      const me = (App.lobby.spectators || []).find((s) => s.id === App.me);
+      html = `<div class="msg">${me && me.seatNext ? 'You’ll be seated in the next game.' : 'Just watching.'}</div><button class="btn small ghost" id="seatNext">${me && me.seatNext ? 'Just watch' : 'Play next game'}</button>`;
+    }
     else if (p && p.kind === 'turn' && p.forMe) html = `<div class="msg">${v.kingId === App.me ? 'Play your crown cards.' : 'Play a card, or place one face down as a Knight.'} ${v.playsLeft} left.</div><button class="btn small" id="endTurn">End turn</button>`;
     else if (p && p.kind === 'negotiation') {
       const ready = (p.skips || []).includes(App.me);
@@ -2763,6 +3067,7 @@ input { font: inherit; }
     }
     if (bar.dataset.h !== html) { bar.dataset.h = html; bar.innerHTML = html; }
     const et = $('#endTurn'); if (et) et.onclick = () => { send({ type: 'answer', promptId: p.id, value: { action: 'end' } }); };
+    const sn = $('#seatNext'); if (sn) sn.onclick = () => { const me = (App.lobby.spectators || []).find((s) => s.id === App.me); App.net.call('seatNext', { on: !(me && me.seatNext) }); };
     const tr = $('#trade'); if (tr) tr.onclick = () => openTrade(null);
     const co = $('#cancelOffer'); if (co) co.onclick = () => { const o = (App.v.offers || []).find((x) => x.from === App.me); if (o) send({ type: 'cancelOffer', id: o.id }); };
     const rd = $('#ready'); if (rd) rd.onclick = () => send({ type: 'answer', promptId: p.id, value: (p.skips || []).includes(App.me) ? 'unskip' : 'skip' });
@@ -2843,7 +3148,7 @@ input { font: inherit; }
     const p = App.v.prompt;
     if (p && p.forMe && p.kind === 'choosePlayer' && p.options.includes(id)) { answer(p, id); return; }
     const q = P(id); if (!q) return;
-    if (p && p.kind === 'negotiation' && id !== App.me) { openTrade(id); return; }
+    if (p && p.kind === 'negotiation' && id !== App.me && !App.spectating) { openTrade(id); return; }
     const st = App.v.statuses.filter((s) => s.pids.includes(id));
     openInfo(`<h2>${esc(q.name)}${id === App.v.kingId ? ' — the King' : ''}</h2><p class="sub">${q.gold} gold · ${q.handCount} noble card${q.handCount === 1 ? '' : 's'}${id === App.v.kingId ? ` · ${q.kingHandCount} crown cards` : ''} · ${q.knights.length} face-down</p>${st.map((s) => `<p class="sub"><b>${esc(s.label)}:</b> ${esc(s.text)}</p>`).join('')}`);
   }
@@ -3342,6 +3647,30 @@ input { font: inherit; }
     RX.primed = true;
   }
 
+  // One sound per event, kept quiet; coins are throttled so a busy moment doesn't turn into a slot machine.
+  let lastCoin = 0;
+  function soundFor(e) {
+    // haptics for moments that are about you (betrayals and your turn already buzz elsewhere)
+    if (e.type === 'crown' && (e.to === App.me || e.from === App.me)) buzz(e.to === App.me ? [30, 60, 30, 60, 80] : [120]);
+    if (e.type === 'heist' && e.from === App.me) buzz([80, 50, 160]);
+    if (e.type === 'flip' && e.pid === App.me) buzz(e.real ? [20, 30, 20] : [100]);
+    if (!FX.sound) return;
+    switch (e.type) {
+      case 'gold': { const t = Date.now(); if (t - lastCoin < 140) return; lastCoin = t; play('coin', e.amount >= 400 ? 3 : e.amount >= 200 ? 2 : 1); break; }
+      case 'play': case 'cardSteal': case 'cardDiscard': play('card'); break;
+      case 'deal': if (e.kind === 'swap') { play('card'); setTimeout(() => play('card'), 160); } break;
+      case 'roll': play('dice'); break;
+      case 'crownFlip': play(e.crown ? 'crown' : 'flip'); break;
+      case 'crown': play('crown'); break;
+      case 'betray': play('betray'); break;
+      case 'bomb': play('bomb'); break;
+      case 'flip': play(e.real ? 'block' : 'bluff'); break;
+      case 'shield': play('block'); break;
+      case 'turn': if (e.pid === App.me) play('turn'); break;
+      case 'round': play('round'); break;
+      case 'gameOver': play(e.winner === App.me ? 'win' : 'crown'); break;
+    }
+  }
   function processEvents(events) {
     const fresh = events.filter((e) => e.seq > App.lastSeq);
     if (!fresh.length) return;
@@ -3353,6 +3682,7 @@ input { font: inherit; }
       const at = delay;
       const run = (fn) => setTimeout(fn, at);
       if (['gold', 'betray', 'flip', 'crown', 'bomb', 'banner', 'plague'].includes(e.type)) setTimeout(() => reactTo(e), at + (e.type === 'gold' ? 650 : 150));
+      setTimeout(() => soundFor(e), at);
       switch (e.type) {
         case 'gold': run(() => coins(e.from, e.to, e.amount)); delay += 140; break;
         case 'deal': if (e.kind === 'swap') { run(() => swapBacks(e.from, e.to)); delay += 300; } else if (e.to === App.me) run(() => toast(`${nm(e.from)} gave you ${e.amount} gold`)); break;
@@ -3408,12 +3738,101 @@ input { font: inherit; }
     const endedEarly = v.endReason;
     el.innerHTML = `<div class="crownbig">${crownSVG('#f6d878')}</div><h1 class="display">${endedEarly === 'not-enough-players' ? 'Game ended early' : v.endReason === 'host-ended' ? 'Game ended by the host' : v.winner === App.me ? 'Long live you' : esc(nm(v.winner))}</h1><div class="sub">${endedEarly === 'not-enough-players' ? 'There are not enough players to continue.' : v.endReason === 'host-ended' ? 'The host ended the game.' : v.winner === App.me ? 'You end the game wearing the crown.' : 'ends the game wearing the crown.'}</div>
       <div class="standings">${(v.standings || []).map((s) => `<div class="s ${s.id === v.winner ? 'w' : ''}"><span>${s.king ? '♛ ' : ''}${esc(s.id === App.me ? s.name + ' (you)' : s.name)}</span><span class="g">${s.gold}</span></div>`).join('')}</div>
-      <div style="display:grid;gap:10px;width:100%;max-width:380px">${host ? `<button class="btn wide" id="again">Play again</button>` : `<p class="sub">Waiting for the host to start another game…</p>`}${App.tv ? '' : '<button class="btn ghost wide" id="home">Leave table</button>'}</div>`;
+      ${(v.awards || []).length > 1 ? `<button class="btn wide gold" id="awardsBtn">See the awards</button>` : ''}
+      <div style="display:grid;gap:10px;width:100%;max-width:380px;margin-top:10px">${host ? `<button class="btn wide" id="again">Play again</button>` : `<p class="sub">${App.spectating ? 'You’ll be seated if the host starts another game. ' : ''}Waiting for the host to start another game…</p>`}${App.tv ? '' : '<button class="btn ghost wide" id="home">Leave table</button>'}</div>`;
     document.body.appendChild(el);
     if (!reduceMotion) for (let i = 0; i < 40; i++) { const c = document.createElement('div'); c.className = 'confetti'; c.style.left = Math.random() * 100 + '%'; c.style.background = ['#d9ab2e', '#f6d878', '#fbfaf6', '#9a6e14'][i % 4]; el.appendChild(c); c.animate([{ transform: `translateY(0) rotate(0)` }, { transform: `translateY(${innerHeight + 60}px) rotate(${720 * Math.random()}deg)` }], { duration: 2400 + Math.random() * 2400, delay: Math.random() * 1200, easing: 'cubic-bezier(.3,.6,.6,1)', fill: 'forwards' }); }
+    const ab = $('#awardsBtn', el); if (ab) ab.onclick = () => { track('viewed-awards', 'Opened the awards'); showAwards(v); };
     const ag = $('#again', el); if (ag) ag.onclick = async () => { el.remove(); const r = await App.net.call('rematch'); if (App.mode === 'solo') { App.screen = 'x'; App.net.push(); } else if (r && r.ok === false) toast(r.error); };
     if ($('#home', el)) $('#home', el).onclick = () => { App.net.call('leave'); store.del('session'); el.remove(); history.replaceState(null, '', location.pathname); App.go('home'); };
   }
+
+  // ------------------------------------------------------------------ end-of-game awards (optional, skippable)
+  function awardCard(a, v) {
+    const who = a.pid === App.me ? 'You' : nm(a.pid);
+    return `<div class="aw-card ${a.key === 'lastKing' ? 'king' : ''} ${a.pid === App.me ? 'mine' : ''}">
+      <div class="aw-fig fig">${figureSVG(a.key === 'lastKing')}</div>
+      <div class="aw-t">${esc(a.title)}</div><div class="aw-n">${esc(who)}</div><div class="aw-l">${esc(a.line)}</div></div>`;
+  }
+  function showAwards(v) {
+    const list = v.awards || []; if (!list.length) return;
+    let i = 0;
+    const el = document.createElement('div'); el.className = 'awards'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Awards');
+    const close = () => { el.remove(); document.removeEventListener('keydown', onKey); };
+    const onKey = (e) => { if (e.key === 'Escape') close(); else if (e.key === 'ArrowRight' || e.key === ' ') step(); };
+    const summary = () => {
+      el.innerHTML = `<div class="aw-head"><h2>The Chronicle</h2><button class="btn small ghost" data-close>Done</button></div>
+        <div class="aw-grid">${list.map((a) => awardCard(a, v)).join('')}</div>
+        <div class="aw-actions"><button class="btn wide" data-share>${navigator.share ? 'Share the result' : 'Save the result image'}</button></div>`;
+      $('[data-close]', el).onclick = close; $('[data-share]', el).onclick = () => shareResult(v);
+    };
+    const step = () => {
+      if (i >= list.length) return summary();
+      const a = list[i++];
+      el.innerHTML = `<div class="aw-head"><span class="aw-count">${i} of ${list.length}</span><button class="btn small ghost" data-skip>Skip</button></div>
+        <div class="aw-stage">${awardCard(a, v)}</div>
+        <div class="aw-actions"><button class="btn wide" data-next>${i < list.length ? 'Next award' : 'See them all'}</button></div>`;
+      const card = $('.aw-card', el); if (!reduceMotion) anim(card, [{ transform: 'rotateY(90deg) scale(.9)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 450, easing: 'cubic-bezier(.2,.8,.2,1.1)' });
+      play('award'); if (a.pid === App.me) buzz([20, 40, 20]);
+      $('[data-next]', el).onclick = step; $('[data-skip]', el).onclick = summary;
+    };
+    document.body.appendChild(el); document.addEventListener('keydown', onKey); step();
+  }
+
+  // A result card people can post: drawn on a canvas in the game's style, then shared or saved.
+  async function shareResult(v) {
+    track('shared-result', 'Shared or saved a result card');
+    try { await document.fonts.load('900 60px Archivo'); await document.fonts.load('700 30px Archivo'); } catch (e) {}
+    const W = 1080, H = 1350, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const x = cv.getContext('2d');
+    const F = (w, s) => `${w} ${s}px Archivo, Inter, system-ui, sans-serif`;
+    x.fillStyle = '#e2dfd8'; x.fillRect(0, 0, W, H);
+    // header
+    x.fillStyle = '#000'; x.font = F(900, 92); x.textBaseline = 'alphabetic';
+    x.fillText('ONE KING', 72, 170); x.fillText('ONE CROWN', 72, 262);
+    // the site's crowned-coin mark
+    const real = (id) => ((v.standings || []).find((s) => s.id === id) || {}).name || nm(id);
+    x.save(); x.translate(W - 72 - 170, 88); x.scale(1.7, 1.7);
+    x.fillStyle = '#c9a227'; x.beginPath(); x.arc(50, 52, 33, 0, 7); x.fill();
+    x.strokeStyle = '#000'; x.lineWidth = 4; x.beginPath(); x.arc(50, 52, 25, 0, 7); x.stroke();
+    x.fillStyle = '#000'; x.fill(new Path2D('M33 60V42l8 8 9-13 9 13 8-8v18z')); x.restore();
+    // winner banner
+    const list = v.awards || [], win = list[0];
+    x.fillStyle = '#000'; roundRect(x, 72, 310, W - 144, 170, 34); x.fill();
+    x.fillStyle = '#c9a227'; x.font = F(800, 30); x.fillText('THE LAST KING', 112, 368);
+    x.fillStyle = '#f6f4ee'; x.font = F(900, 64); x.fillText(fit(x, win ? real(win.pid) : '', W - 360), 112, 440);
+    x.fillStyle = '#c9a227'; x.font = F(900, 44); const g = win ? `${v.standings.find((s) => s.id === win.pid).gold} ◎` : ''; x.fillText(g, W - 112 - x.measureText(g).width, 440);
+    // awards
+    let y = 560;
+    for (const a of list.slice(1, 6)) {
+      x.fillStyle = '#000'; x.font = F(900, 40); x.fillText(a.title, 72, y);
+      x.font = F(700, 34); x.fillStyle = '#5c5a55'; const who = fit(x, real(a.pid), 380); x.fillText(who, W - 72 - x.measureText(who).width, y);
+      x.font = F(500, 30); x.fillStyle = '#3a3935'; x.fillText(fit(x, a.line, W - 144), 72, y + 44);
+      y += 118;
+    }
+    // final gold, if there's room
+    if (y < H - 230) {
+      x.fillStyle = '#5c5a55'; x.font = F(800, 26); x.fillText('FINAL GOLD', 72, y + 6);
+      x.font = F(600, 28); x.fillStyle = '#000';
+      const row = (v.standings || []).map((s) => `${real(s.id)} ${s.gold}`).join('  ·  ');
+      let line = '', ly = y + 48;
+      for (const part of row.split('  ·  ')) { const t = line ? line + '  ·  ' + part : part; if (x.measureText(t).width > W - 144 && line) { x.fillText(line, 72, ly); ly += 40; line = part; if (ly > H - 170) break; } else line = t; }
+      if (line && ly <= H - 170) x.fillText(line, 72, ly);
+    }
+    // footer
+    x.fillStyle = '#000'; x.fillRect(0, H - 140, W, 140);
+    x.fillStyle = '#f6f4ee'; x.font = F(800, 34); const url = (location.protocol.startsWith('http') && !/localhost|^\d/.test(location.hostname) ? location.host : 'one-king-one-crown-a645.onrender.com');
+    x.fillText(fit(x, 'Play free: ' + url, W - 144), 72, H - 78);
+    x.fillStyle = '#9b978d'; x.font = F(500, 24); x.fillText('Unofficial fan adaptation of One King One Crown by Yancey International', 72, H - 38);
+    const blob = await new Promise((r) => cv.toBlob(r, 'image/png'));
+    const file = new File([blob], 'one-king-one-crown-result.png', { type: 'image/png' });
+    try {
+      if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: 'One King One Crown', text: win ? `${real(win.pid)} took the crown. Play free: https://${url}` : '' }); return; }
+    } catch (e) { if (e && e.name === 'AbortError') return; }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    toast('Result image saved');
+  }
+  function roundRect(x, l, t, w, h, r) { x.beginPath(); x.moveTo(l + r, t); x.arcTo(l + w, t, l + w, t + h, r); x.arcTo(l + w, t + h, l, t + h, r); x.arcTo(l, t + h, l, t, r); x.arcTo(l, t, l + w, t, r); x.closePath(); }
+  function fit(x, s, max) { s = String(s); if (x.measureText(s).width <= max) return s; while (s.length > 1 && x.measureText(s + '…').width > max) s = s.slice(0, -1); return s + '…'; }
 
   // ------------------------------------------------------------------ log + rules
   function renderLog() {
@@ -3421,6 +3840,7 @@ input { font: inherit; }
     $('#logBody').innerHTML = v.log.slice().reverse().map((l) => `<div class="log-item ${l.kind}">${esc(l.text)}</div>`).join('');
   }
   function knock() {
+    if (!FX.sound) return;
     try {
       const AudioContext = window.AudioContext || window.webkitAudioContext;
       if (!AudioContext) return;

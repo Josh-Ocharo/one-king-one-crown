@@ -1,0 +1,14 @@
+{
+  "name": "One King One Crown Online",
+  "short_name": "One Crown",
+  "description": "Bluff, bribe and betray your way to the crown. Play with friends on your phones or against bots.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#e2dfd8",
+  "theme_color": "#e2dfd8",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

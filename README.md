@@ -1,11 +1,36 @@
 # One King One Crown — online
 
-A fan-made, free digital version of [One King One Crown](https://onecrown.store) for 4–8 players. Each player uses their own phone.
+**▶ Play now: [one-king-one-crown-a645.onrender.com](https://one-king-one-crown-a645.onrender.com)** (free; the first load can take up to a minute while the server wakes)
 
-## Run it (Windows laptop)
+A free, unofficial digital version of the card game [One King One Crown](https://onecrown.store) by Yancey International. 4–8 players each use their own phone: one hosts, everyone else joins with a link, QR code or 4-letter room code. You can also play solo against bots.
+
+<p>
+  <img src="docs/home.png" width="260" alt="Home screen">
+  <img src="docs/game.png" width="260" alt="A game in progress">
+</p>
+
+## Features
+
+- **The full game:** all noble and King cards, Knights and bluffs, betrayals with support, the crown changing hands mid-turn, and negotiation with gold gifts and one-for-one card swaps. Rules follow the official Game Guide and FAQ.
+- **Real-time multiplayer:** server-authoritative game state over WebSockets. Players can reconnect after dropping out, and bots can fill empty seats.
+- **Solo mode:** play against 3–7 bots, online or with the offline single-file build in `dist/`.
+- **Made for phones:** works on small portrait and landscape screens, with animations, reactions and a guided tutorial from the King.
+- **Spectators:** anyone arriving mid-game watches the table without ever seeing a hand, and gets seated in the next game. Players can step out to watch while a bot plays their seat.
+- **End-of-game awards:** an optional Game of Thrones-style recap (Kingslayer, The Backstabber, Most Betrayed and more) with a shareable result card.
+- **Sound and vibration:** synthesised sound effects and haptics, each switchable off from a speaker button on every screen.
+- **Built for the open internet:** rate limits, connection caps and cleanup of empty tables. Load-tested to 5,000 simultaneous connections.
+
+## How it's built
+
+- `shared/engine.js` is the rules engine, written with generators so each prompt ("choose a player", "roll", "negotiate") pauses the game until someone answers. It is shared by the server and the offline build.
+- `shared/room.js` handles lobbies, timers and bots. `server.js` runs Express and Socket.IO, and each player only receives their own view of the game.
+- `public/` is the client, written in vanilla JavaScript with no framework, with Web Animations for the motion.
+- **Tests:** 125 rule and flow tests, 8 spectator privacy tests, 2,000 simulated games per run, and room and bot tests (`npm test`). End-to-end browser tests were run with Playwright during development.
+
+## Run it on your own laptop (same Wi-Fi)
 
 1. Install Node.js LTS from https://nodejs.org (once).
-2. Unzip this folder into `Desktop\one-king-one-crown`.
+2. Download or clone this repo.
 3. Open a terminal in that folder (in Explorer, type `cmd` in the address bar and press Enter), then run:
 
    ```

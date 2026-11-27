@@ -164,7 +164,11 @@
       this.stack = []; this.prompt = null; this.promptSeq = 0;
       this.lastCard = null; this.winner = null; this.over = false; this.endReason = null;
       this.listeners = [];
+      // per-player tallies for the end-of-game awards
+      this.stats = {}; for (const p of this.players) this.stats[p.id] = { crownTurns: 0, seized: 0, rebellions: 0, betrayals: 0, betrayWins: 0, stolen: 0, robbed: 0, lostToBetrayal: 0, supported: 0, blocks: 0, bluffsCaught: 0, gifts: 0, peak: START_GOLD, biggestDrop: 0 };
     }
+    st(id) { return this.stats[id] || (this.stats[id] = { crownTurns: 0, seized: 0, rebellions: 0, betrayals: 0, betrayWins: 0, stolen: 0, robbed: 0, lostToBetrayal: 0, supported: 0, blocks: 0, bluffsCaught: 0, gifts: 0, peak: 0, biggestDrop: 0 }); }
+    noteGold(id, before) { const p = this.P(id); if (!p) return; const s = this.st(id); s.peak = Math.max(s.peak, p.gold); if (before - p.gold > s.biggestDrop) s.biggestDrop = before - p.gold; }
 
     // ------------------------------------------------ basics
     P(id) { return this.byId[id]; }
@@ -176,6 +180,7 @@
       this.endReason = reason;
       this.winner = this.kingId;
       this.standings = this.players.slice().sort((a, b) => b.gold - a.gold).map((p) => ({ id: p.id, name: p.name, gold: p.gold, king: p.id === this.kingId }));
+      this.awards = this.computeAwards();
       this.emit({ type: 'gameOver', winner: this.winner, reason });
     }
     name(id) { return id === 'bank' ? 'the Bank' : (this.byId[id] ? this.byId[id].name : '?'); }
@@ -219,7 +224,7 @@
     findCard(id, uid) { const p = this.P(id); return p.hand.find((c) => c.uid === uid) || p.kingHand.find((c) => c.uid === uid); }
 
     // ------------------------------------------------ gold
-    setGold(id, v) { this.P(id).gold = Math.max(0, Math.min(MAX_GOLD, v)); }
+    setGold(id, v) { const p = this.P(id); const before = p.gold; p.gold = Math.max(0, Math.min(MAX_GOLD, v)); this.noteGold(id, before); }
     gain(id, amt, why) {
       if (amt <= 0) return 0; const p = this.P(id); const before = p.gold; this.setGold(id, p.gold + amt);
       const d = p.gold - before; this.emit({ type: 'gold', from: 'bank', to: id, amount: amt, delta: d });
@@ -415,11 +420,35 @@
       }
     }
 
+    // End-of-game awards: each picks the top player for one tally (ties: richest at the end).
+    // Everyone gets at most one award besides the winner's crown, so more people get a moment.
+    computeAwards() {
+      const nm = (id) => this.name(id), out = [], used = new Set();
+      const rank = (f) => this.players.map((p) => ({ id: p.id, v: f(this.st(p.id), p) })).filter((x) => x.v > 0).sort((a, b) => b.v - a.v || this.P(b.id).gold - this.P(a.id).gold);
+      const add = (key, title, f, line, opts = {}) => {
+        const r = rank(f).filter((x) => opts.allowWinner || !used.has(x.id))[0]; if (!r || (opts.min && r.v < opts.min)) return;
+        used.add(r.id); out.push({ key, title, pid: r.id, value: r.v, line: line(r.v, this.st(r.id), r.id) });
+      };
+      if (this.winner) { used.add(this.winner); out.push({ key: 'lastKing', title: 'The Last King', pid: this.winner, value: this.P(this.winner).gold, line: `Held the crown at the end with ${this.P(this.winner).gold} gold.` }); }
+      const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+      const times = (n) => (n === 1 ? 'once' : n === 2 ? 'twice' : `${n} times`);
+      add('kingslayer', 'Kingslayer', (s) => s.seized * 10 + s.rebellions * 5, (v, s) => s.rebellions ? `Overthrew the King in open rebellion${s.rebellions > 1 ? `, ${times(s.rebellions)}` : ''}.` : `Took the crown ${times(s.seized)}.`, { allowWinner: true });
+      add('backstabber', 'The Backstabber', (s) => s.stolen + s.betrayWins, (v, s) => `${plural(s.betrayWins, 'successful betrayal')}, ${s.stolen} gold stolen.`);
+      add('mostBetrayed', 'Most Betrayed', (s) => s.lostToBetrayal + s.robbed, (v, s) => `Robbed ${times(s.robbed)}, ${s.lostToBetrayal} gold gone.`);
+      add('longestReign', 'Longest Reign', (s) => s.crownTurns, (v) => `Ruled for ${plural(v, 'turn')}.`, { min: 2 });
+      add('masterOfCoin', 'Master of Coin', (s) => s.gifts, (v) => `Handed out ${v} gold in deals.`, { min: 100 });
+      add('partnerInCrime', 'Partner in Crime', (s) => s.supported, (v) => `Backed ${plural(v, 'betrayal')}.`);
+      add('ironWall', 'The Iron Wall', (s) => s.blocks, (v) => `${plural(v, 'Knight')} turned away a betrayal.`);
+      add('caughtBluffing', 'Caught Bluffing', (s) => s.bluffsCaught, (v) => `${plural(v, 'fake Knight')} exposed.`);
+      add('hardestFall', 'The Hardest Fall', (s) => s.biggestDrop, (v) => `Lost ${v} gold in one blow.`, { min: 300 });
+      return out;
+    }
+
     finish() {
       this.checkCrown(); // the King is always the richest player when the game ends
       this.phase = 'over'; this.over = true; this.prompt = null;
       const standings = this.players.slice().sort((a, b) => b.gold - a.gold).map((p) => ({ id: p.id, name: p.name, gold: p.gold, king: p.id === this.kingId }));
-      this.winner = this.kingId; this.standings = standings;
+      this.winner = this.kingId; this.standings = standings; this.awards = this.computeAwards();
       this.emit({ type: 'gameOver', winner: this.kingId });
       this.say(`${this.name(this.kingId)} ends the game as King and wins.`, 'round');
     }
@@ -428,6 +457,7 @@
 
     *takeTurn(pid) {
       this.turnId = pid; this.turnNo++;
+      if (pid === this.kingId) this.st(pid).crownTurns++;
       const p = this.P(pid);
       // statuses that last "until your next turn"
       this.statuses = this.statuses.filter((s) => !((s.type === 'kingsEye' || s.type === 'tides') && s.by === pid));
@@ -831,7 +861,7 @@
       const isKingB = card.key === 'betrayKing';
       if (isKingB) target = this.kingId;
       this.lastCard = { key: card.key, by: pid };
-      this.emit({ type: 'betray', pid, target, key: card.key });
+      this.emit({ type: 'betray', pid, target, key: card.key }); this.st(pid).betrayals++;
       this.announce(isKingB ? 'Betray the King' : 'Betrayal', isKingB ? `${me.name} moves against King ${this.name(target)}! Two players must support it.` : `${me.name} betrays ${this.name(target)}! Another noble must support it.`, 'betray', { pid, target });
       // hindsight bets
       if (!isKingB) for (const s of this.statuses.filter((s) => s.type === 'bet' && s.kind === 'hindsight' && s.backed === pid)) {
@@ -844,6 +874,7 @@
       const supporters = Object.keys(sup).filter((x) => sup[x] === 'support');
       this.discard(card);
       if (supporters.length < need) { this.announce('No support', `The ${isKingB ? 'rebellion' : 'betrayal'} fizzles.`, 'dim'); this.emit({ type: 'fizzle', pid }); return; }
+      for (const x of supporters) this.st(x).supported++;
       this.say(`${supporters.map((x) => this.name(x)).join(' & ')} ${supporters.length > 1 ? 'support' : 'supports'} it.`, 'betray');
       if (!isKingB) {
         const tp = this.P(target);
@@ -857,11 +888,13 @@
           const kn = tp.knights.splice(idx, 1)[0]; this.discard(kn.card);
           const real = kn.card.key === 'knight' || kn.card.key === 'kKnight';
           this.emit({ type: 'flip', pid: target, key: kn.card.key, real });
-          if (real) { this.announce('Knight!', `${tp.name}'s Knight blocks the betrayal.`, 'block'); return; }
+          if (real) { this.st(target).blocks++; this.announce('Knight!', `${tp.name}'s Knight blocks the betrayal.`, 'block'); return; }
+          this.st(target).bluffsCaught++;
           this.announce('Bluff!', `${tp.name}'s "Knight" was ${CARDS[kn.card.key].name}.`, 'betray');
         }
         this.emit({ type: 'heist', from: target, to: pid });
-        this.take(target, pid, tp.gold, { by: pid, betrayal: true, why: 'Betrayal' });
+        const got = this.take(target, pid, tp.gold, { by: pid, betrayal: true, why: 'Betrayal' });
+        this.st(pid).betrayWins++; this.st(pid).stolen += got; this.st(target).robbed++; this.st(target).lostToBetrayal += got;
         this.checkCrown();
         return;
       }
@@ -883,6 +916,7 @@
       if (total <= 3) {
         this.announce('The King falls!', `${me.name} seizes the crown (roll ${total}).`, 'crown');
         for (const m of mods) if (m.side === 1) this.lose(m.pid, 300, 'King Maker');
+        this.st(pid).betrayWins++; this.st(pid).rebellions++;
         this.makeKing(pid, { swap: true });
       } else {
         this.announce('The King endures', `Roll ${total}. The King gains 200.`, 'crown');
@@ -895,7 +929,7 @@
     makeKing(pid, { swap, first } = {}) {
       const old = this.kingId; const np = this.P(pid);
       const bomb = np.hand.findIndex((c) => c.key === 'royalBomb'); if (bomb >= 0) { this.discard(np.hand.splice(bomb, 1)[0]); this.say('The Royal Bomb is defused by the crown.', 'dim'); }
-      if (old && swap) { const op = this.P(old); const g1 = op.gold, g2 = np.gold; op.gold = g2; np.gold = g1; this.emit({ type: 'swapGold', a: old, b: pid }); this.say(`${op.name} and ${np.name} swap gold.`, 'gold'); }
+      if (old && swap) { const op = this.P(old); const g1 = op.gold, g2 = np.gold; op.gold = g2; np.gold = g1; this.noteGold(old, g1); this.noteGold(pid, g2); this.emit({ type: 'swapGold', a: old, b: pid }); this.say(`${op.name} and ${np.name} swap gold.`, 'gold'); }
       if (old) {
         // the two swap cards: the new King takes the crown cards, the old King takes the noble cards
         const op = this.P(old); const crown = op.kingHand;
@@ -910,7 +944,7 @@
         this.drawKing(pid, KING_START);
       }
       this.kingId = pid;
-      this.emit({ type: 'crown', from: old || null, to: pid });
+      this.emit({ type: 'crown', from: old || null, to: pid }); if (old && !first) this.st(pid).seized++;
       if (!first) this.say(`${np.name} is the new King.`, 'crown'); else this.announce('A King is crowned', `${np.name} takes the throne.`, 'crown', { target: pid });
       // become-king cleanup
       // Knights stay where they lie. The old King, who now sits in that seat, inherits them but can't check
@@ -1100,7 +1134,7 @@
         if (amt > me.gold) return { ok: false, error: "You don't have that much" };
         const room = NEGO_CAP - (this.negoRecv[to.id] || 0);
         if (amt > room) return { ok: false, error: room > 0 ? `${to.name} can only receive ${room} more this negotiation` : `${to.name} can't receive more gold this negotiation` };
-        const moved = this.pay(pid, to.id, amt, 'deal');
+        const moved = this.pay(pid, to.id, amt, 'deal'); this.st(pid).gifts += moved;
         this.negoRecv[to.id] = (this.negoRecv[to.id] || 0) + moved;
         this.emit({ type: 'deal', kind: 'gold', from: pid, to: to.id, amount: moved });
         this.checkCrown();
@@ -1185,7 +1219,7 @@
       };
       const v = {
         you: pid, phase: this.phase, round: this.round, dir: this.dir, kingId: this.kingId, turnId: this.turnId,
-        playsLeft: this.playsLeft, over: this.over, winner: this.winner, endReason: this.endReason, standings: this.standings || null,
+        playsLeft: this.playsLeft, over: this.over, winner: this.winner, endReason: this.endReason, standings: this.standings || null, awards: this.over ? (this.awards || []) : null,
         lastCard: this.lastCard,
         offers: (this.offers || []).filter((o) => o.from === pid || o.to === pid).map((o) => {
           const card = (this.P(o.from).hand.find((x) => x.uid === o.uid) || {});

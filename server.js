@@ -51,6 +51,9 @@ app.use((req, res, next) => {
   res.setHeader('Referrer-Policy', 'same-origin');
   next();
 });
+// Search engines: allow everything, point at the sitemap (uses the public address when online).
+app.get('/robots.txt', (req, res) => res.type('text/plain').send(`User-agent: *\nAllow: /\n${PUBLIC_URL ? `Sitemap: ${PUBLIC_URL}/sitemap.xml\n` : ''}`));
+app.get('/sitemap.xml', (req, res) => res.type('application/xml').send(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>${PUBLIC_URL || ''}/</loc><changefreq>weekly</changefreq></url></urlset>\n`));
 app.get('/healthz', (req, res) => res.json({ ok: true, rooms: rooms.size }));
 
 app.use('/shared', express.static(path.join(__dirname, 'shared'), { setHeaders: (res) => res.setHeader('Cache-Control', 'no-cache') }));
@@ -158,10 +161,10 @@ io.on('connection', (socket) => {
   });
   function joinRoom(socket, room, name, token, cb) {
     const m = room.join(cleanName(name) || 'Noble', typeof token === 'string' ? token.slice(0, 64) : undefined);
-    if (!m) return reply(cb, { ok: false, error: room.game ? 'Game already in progress' : 'Room is full' });
+    if (!m) return reply(cb, { ok: false, error: 'This table is full, even for spectators.' });
     socket.data.room = room.code; socket.data.pid = m.id;
     socket.join(room.code);
-    reply(cb, { ok: true, code: room.code, pid: m.id, token: m.token });
+    reply(cb, { ok: true, code: room.code, pid: m.id, token: m.token, spectating: !!m.spectator });
     socket.emit('state', room.viewFor(m.id));
   }
   const withRoom = (fn) => (payload, cb) => {
@@ -178,6 +181,13 @@ io.on('connection', (socket) => {
   socket.on('rematch', hostOnly((room) => { room.restart(); }));
   socket.on('endGame', hostOnly((room) => room.endGame()));
   socket.on('act', withRoom((room, a) => (socket.data.pid ? room.act(socket.data.pid, a) : { ok: false, error: 'Watching only' })));
+  // step out of the game to watch; a bot takes the seat until the next game
+  socket.on('watch', withRoom((room) => {
+    const old = socket.data.pid; const s = room.watch(old); if (!s) return { ok: false, error: 'You can’t watch from here' };
+    for (const x of roomSockets(room.code)) if (x.data.pid === old) x.data.pid = s.id;
+    return { ok: true, pid: s.id, token: s.token };
+  }));
+  socket.on('seatNext', withRoom((room, p) => { room.setSeatNext(socket.data.pid, !!p.on); }));
   socket.on('leave', withRoom((room) => { room.disconnect(socket.data.pid, { left: true }); socket.leave(room.code); socket.data.room = null; scheduleCleanup(room); }));
 
   socket.on('disconnect', () => {
@@ -192,10 +202,10 @@ io.on('connection', (socket) => {
 });
 // Tables nobody is sitting at are closed: lobbies after 2 minutes, games after 10.
 function scheduleCleanup(room) {
-  if (room.members.some((m) => !m.bot && m.connected)) return;
+  if (room.members.some((m) => !m.bot && m.connected) || room.spectators.some((s) => s.connected)) return;
   clearTimeout(room._gc);
   room._gc = setTimeout(() => {
-    if (room.members.some((m) => !m.bot && m.connected)) return;
+    if (room.members.some((m) => !m.bot && m.connected) || room.spectators.some((s) => s.connected)) return;
     room.stopTimers(); rooms.delete(room.code); roomOwner.delete(room.code);
   }, (room.game ? 10 : 2) * 60 * 1000);
   if (room._gc.unref) room._gc.unref();

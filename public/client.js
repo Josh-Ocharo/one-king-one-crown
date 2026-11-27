@@ -9,7 +9,88 @@
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const store = { get(k, d) { try { const v = localStorage.getItem('okoc.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('okoc.' + k, JSON.stringify(v)); } catch (e) {} }, del(k) { try { localStorage.removeItem('okoc.' + k); } catch (e) {} } };
   const reduceMotion = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const buzz = (p) => { try { navigator.vibrate && navigator.vibrate(p); } catch (e) {} };
+  // ------------------------------------------------------------------ sound and haptics
+  // Both can be switched off (Sound & vibration, from the speaker button). Saved on this device.
+  const FX = { sound: store.get('sound', true), haptics: store.get('haptics', true), ctx: null, vol: null };
+  // Haptics: Android uses the Vibration API. iPhones don't support it, but Safari (iOS 18+) gives a tap
+  // when a native switch toggles, so we flick a hidden one. Best effort; does nothing elsewhere.
+  let iosSwitch = null;
+  function iosTap() {
+    try {
+      if (!iosSwitch) { const l = document.createElement('label'); l.setAttribute('aria-hidden', 'true'); l.style.cssText = 'position:fixed;left:-99px;top:0;opacity:0;pointer-events:none'; const i = document.createElement('input'); i.type = 'checkbox'; i.setAttribute('switch', ''); l.appendChild(i); document.body.appendChild(l); iosSwitch = l; }
+      iosSwitch.click();
+    } catch (e) {}
+  }
+  const buzz = (p) => {
+    if (!FX.haptics) return;
+    try {
+      if (navigator.vibrate) { navigator.vibrate(p); return; }
+      const pulses = Array.isArray(p) ? Math.ceil(p.length / 2) : 1; let t = 0;
+      for (let k = 0; k < Math.min(pulses, 3); k++) { setTimeout(iosTap, t); t += 110; }
+    } catch (e) {}
+  };
+  function audio() {
+    if (!FX.sound) return null;
+    try {
+      if (!FX.ctx) { const A = window.AudioContext || window.webkitAudioContext; if (!A) return null; FX.ctx = new A(); FX.vol = FX.ctx.createGain(); FX.vol.gain.value = 0.5; FX.vol.connect(FX.ctx.destination); }
+      if (FX.ctx.state === 'suspended') FX.ctx.resume();
+      return FX.ctx;
+    } catch (e) { return null; }
+  }
+  // browsers only allow sound after a tap: wake the audio on the first one
+  ['pointerdown', 'keydown'].forEach((ev) => addEventListener(ev, () => { if (FX.sound) audio(); }, { once: true, passive: true }));
+  function tone(freq, start, dur, { type = 'sine', vol = 0.25, to = null, attack = 0.005 } = {}) {
+    const a = audio(); if (!a) return; const t = a.currentTime + start;
+    const o = a.createOscillator(), g = a.createGain(); o.type = type; o.frequency.setValueAtTime(freq, t); if (to) o.frequency.exponentialRampToValueAtTime(to, t + dur);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + attack); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(FX.vol); o.start(t); o.stop(t + dur + 0.02);
+  }
+  function noise(start, dur, { vol = 0.2, freq = 2000, q = 1, type = 'bandpass', to = null } = {}) {
+    const a = audio(); if (!a) return; const t = a.currentTime + start;
+    const n = Math.max(1, Math.floor(a.sampleRate * dur)), buf = a.createBuffer(1, n, a.sampleRate), d = buf.getChannelData(0); for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
+    const s = a.createBufferSource(); s.buffer = buf; const f = a.createBiquadFilter(); f.type = type; f.frequency.setValueAtTime(freq, t); if (to) f.frequency.exponentialRampToValueAtTime(to, t + dur); f.Q.value = q;
+    const g = a.createGain(); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    s.connect(f); f.connect(g); g.connect(FX.vol); s.start(t); s.stop(t + dur);
+  }
+  const SFX = {
+    coin(n = 1) { for (let k = 0; k < Math.min(n, 4); k++) { const s = k * 0.07; tone(1975, s, 0.18, { vol: 0.12 }); tone(2637, s + 0.02, 0.22, { vol: 0.08 }); } },
+    card() { noise(0, 0.16, { vol: 0.18, freq: 1800, to: 700, q: 0.8 }); },
+    turn() { tone(784, 0, 0.22, { type: 'triangle', vol: 0.18 }); tone(1175, 0.12, 0.35, { type: 'triangle', vol: 0.16 }); },
+    crown() { [523, 659, 784, 1047].forEach((f, k) => tone(f, k * 0.11, 0.5, { type: 'triangle', vol: 0.16 })); tone(1568, 0.44, 0.7, { vol: 0.06 }); },
+    betray() { tone(110, 0, 0.35, { type: 'sawtooth', vol: 0.12, to: 55 }); noise(0, 0.3, { vol: 0.2, freq: 900, to: 200, type: 'lowpass' }); tone(740, 0.05, 0.25, { type: 'square', vol: 0.05, to: 370 }); },
+    block() { [523, 1046, 1568, 2093].forEach((f, k) => tone(f * (1 + k * 0.004), 0, 0.45, { type: 'square', vol: 0.035 })); noise(0, 0.08, { vol: 0.15, freq: 4000 }); },
+    bluff() { tone(392, 0, 0.18, { type: 'triangle', vol: 0.14 }); tone(311, 0.16, 0.18, { type: 'triangle', vol: 0.14 }); tone(233, 0.32, 0.4, { type: 'triangle', vol: 0.14, to: 200 }); },
+    dice() { for (let k = 0; k < 5; k++) noise(k * 0.06 + Math.random() * 0.02, 0.04, { vol: 0.22, freq: 2500 + Math.random() * 1500, q: 2 }); },
+    bomb() { noise(0, 0.9, { vol: 0.5, freq: 600, to: 60, type: 'lowpass' }); tone(70, 0, 0.8, { type: 'sine', vol: 0.3, to: 35 }); },
+    round() { tone(659, 0, 0.6, { vol: 0.1 }); tone(988, 0.02, 0.8, { vol: 0.06 }); },
+    flip() { noise(0, 0.07, { vol: 0.15, freq: 3000, q: 1.5 }); },
+    award() { [1047, 1319, 1568, 2093].forEach((f, k) => tone(f, k * 0.06, 0.35, { vol: 0.08 })); },
+    win() { this.crown(); [784, 988, 1175, 1568].forEach((f, k) => tone(f, 0.6 + k * 0.09, 0.6, { type: 'triangle', vol: 0.1 })); },
+    tick() { tone(1400, 0, 0.05, { type: 'square', vol: 0.04 }); },
+  };
+  const play = (name, ...a) => { try { if (FX.sound && SFX[name]) SFX[name](...a); } catch (e) {} };
+  // Its own small panel so it works on every screen (home, lobby and in game), not just at the table.
+  function openSoundSettings() {
+    $$('.fx-modal').forEach((x) => x.remove());
+    const row = (k, label, sub) => `<label class="fx-row"><span><b>${label}</b><small>${sub}</small></span><input type="checkbox" role="switch" data-fx="${k}" ${FX[k] ? 'checked' : ''}></label>`;
+    const el = document.createElement('div'); el.className = 'fx-modal'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Sound and vibration');
+    el.innerHTML = `<div class="fx-panel"><h2>Sound & vibration</h2>${row('sound', 'Sound effects', 'Coins, cards, the crown and betrayals.')}${row('haptics', 'Vibration', navigator.vibrate ? 'Little buzzes for your turn and big moments.' : 'On iPhone this works in Safari on iOS 18 or later.')}<button class="btn wide" data-x>Done</button></div>`;
+    const close = () => { el.remove(); removeEventListener('keydown', onKey); };
+    const onKey = (e) => { if (e.key === 'Escape') close(); };
+    el.onclick = (e) => { if (e.target === el) close(); };
+    document.body.appendChild(el); addEventListener('keydown', onKey);
+    $$('[data-fx]', el).forEach((i) => i.onchange = () => {
+      FX[i.dataset.fx] = i.checked; store.set(i.dataset.fx, i.checked); updateFxButtons();
+      if (i.dataset.fx === 'sound' && i.checked) play('coin', 2); if (i.dataset.fx === 'haptics' && i.checked) buzz(40);
+    });
+    $('[data-x]', el).onclick = close; $('[data-fx]', el).focus();
+  }
+  addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('[data-fxbtn],[data-fxbtn-text]'); if (b) openSoundSettings(); });
+  function fxIcon() {
+    const on = FX.sound;
+    return `<svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z" fill="#000"/>${on ? '<path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="#000" stroke-width="2.2" stroke-linecap="round"/>' : '<path d="M16 9l5 6M21 9l-5 6" stroke="#000" stroke-width="2.2" stroke-linecap="round"/>'}</svg>`;
+  }
+  function updateFxButtons() { $$('[data-fxbtn]:not([data-fxbtn-text])').forEach((b) => { b.innerHTML = fxIcon(); b.setAttribute('aria-label', `Sound & vibration (sound ${FX.sound ? 'on' : 'off'}, vibration ${FX.haptics ? 'on' : 'off'})`); }); }
 
   // ------------------------------------------------------------------ art
   let figSeq = 0;
@@ -171,7 +252,8 @@
   // ------------------------------------------------------------------ state routing
   App.onState = function (v) {
     App.offset = (v.now || Date.now()) - Date.now();
-    App.lobby = v.lobby; App.me = v.lobby.you;
+    App.lobby = v.lobby; App.me = v.lobby.you; App.spectating = !!v.lobby.spectating;
+    noticeSpectators(v.lobby);
     if (v.game) {
       const first = App.screen !== 'game' || !App.v;
       App.v = v.game;
@@ -223,6 +305,7 @@
           <div class="field"><label>Bots at your table</label><div class="bots-pick" id="bots">${[3, 4, 5, 6, 7].map((n) => `<button data-n="${n}" class="${n === bots ? 'on' : ''}">${n}</button>`).join('')}</div></div>
           <button class="btn ${ONLINE ? 'ghost' : ''} wide" id="solo">Play against bots</button>
           <button class="btn ghost small" id="rulesBtn" style="justify-self:center;box-shadow:none;text-decoration:underline">New here? Learn to play</button>
+          <button class="btn ghost small fx-link" data-fxbtn-text>Sound & vibration</button>
         </div>
         <p class="foot">Unofficial fan adaptation of <a href="https://onecrown.store" target="_blank" rel="noopener">One King One Crown</a> by Yancey International. Adapted for digital play. Free and non-commercial, with anonymous visit counts (no cookies). Shared under <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener">CC BY-NC-SA 4.0</a>.</p>
       </main>`;
@@ -249,6 +332,7 @@
     if (!r.ok) { toast(r.error || 'Could not join'); return r; }
     store.set('session', { code: r.code, token: r.token });
     history.replaceState(null, '', location.pathname + '?room=' + r.code);
+    if (r.spectating) toast('A game is in progress. You’re watching, and you’ll be seated in the next game.');
     return r;
   }
 
@@ -292,7 +376,7 @@
     const joinUrl = `${base}/?room=${L.code}`;
     $('#app').innerHTML = `
       <main class="lobby">
-        <div class="top"><button class="icon-btn" id="leave" aria-label="Leave">${ICON.back}</button><button class="icon-btn" id="rulesBtn" aria-label="How to play">${ICON.book}</button></div>
+        <div class="top"><button class="icon-btn" id="leave" aria-label="Leave">${ICON.back}</button><button class="icon-btn" data-fxbtn aria-label="Sound & vibration" style="margin-left:auto">${fxIcon()}</button><button class="icon-btn" id="rulesBtn" aria-label="How to play">${ICON.book}</button></div>
         ${App.mode === 'online' ? `
           <div class="room-code display">${esc(L.code)}</div>
           <p class="hint">${lobbyInfo && lobbyInfo.online ? 'Everyone plays on their own phone. Send them the link, or let them scan the code.' : 'Everyone joins on their own phone. Same Wi-Fi as the host laptop.'}</p>
@@ -302,6 +386,8 @@
           ${L.members.map((m) => `<div class="member"><div class="fig" style="--c:${m.color}">${figureSVG(false)}</div><div class="nm">${esc(m.name)}</div><div class="tagline">${m.id === L.hostId ? 'Host' : m.bot ? 'Bot' : m.connected ? 'Ready' : 'Away'}${m.id === App.me ? ' · you' : ''}</div><span style="position:absolute;left:12px;top:12px;width:10px;height:10px;border-radius:50%;background:${m.color}"></span>${host && m.id !== App.me ? `<button class="x" data-kick="${m.id}" aria-label="Remove ${esc(m.name)}">×</button>` : ''}</div>`).join('')}
           ${host && n < 8 ? `<button class="member empty" id="addBot">+ Add a bot</button>` : ''}
         </div>
+        ${(L.spectators || []).length ? `<p class="watching-line">${EYE}<span>Watching: ${L.spectators.map((s) => esc(s.id === App.me ? 'you' : s.name)).join(', ')}</span></p>` : ''}
+        ${L.spectating ? `<div class="actions" style="margin-top:12px"><button class="btn wide" id="sitDown" ${n >= 8 ? 'disabled' : ''}>${n >= 8 ? 'Table is full' : 'Take a seat'}</button></div>` : ''}
         ${host ? `<div class="settings">Negotiation time <span class="seg" id="nego">${[30, 60, 90, 120].map((s) => `<button data-s="${s}" class="${L.settings.negotiationSecs === s ? 'on' : ''}">${({ 30: '30s', 60: '1 min', 90: '90s', 120: '2 min' })[s]}</button>`).join('')}</span></div>` : ''}
         <div class="actions">
           ${host ? `<button class="btn wide" id="start" ${n < 4 ? 'disabled' : ''}>${n < 4 ? `Need ${4 - n} more to start` : `Start with ${n} players`}</button>` : `<p class="hint" style="text-align:center">Waiting for the host to start…</p>`}
@@ -311,6 +397,7 @@
     startBlinking();
     $('#leave').onclick = () => { App.net.call('leave'); store.del('session'); history.replaceState(null, '', location.pathname); App.go('home'); };
     $('#rulesBtn').onclick = () => openWalkthrough(true);
+    const sd = $('#sitDown'); if (sd) sd.onclick = () => App.net.call('seatNext', { on: true });
     const sl = $('#shareLink'); if (sl) sl.onclick = async () => {
       try { if (navigator.share) await navigator.share({ title: 'One King One Crown', text: `Join my table: code ${L.code}`, url: joinUrl }); else { await navigator.clipboard.writeText(joinUrl); toast('Link copied'); } }
       catch (e) { if (e && e.name !== 'AbortError') toast(joinUrl); }
@@ -339,7 +426,9 @@
         <div class="timebar" id="timebar"><i></i></div>
         <header class="hdr">
           <div class="phase"><div class="t" id="phT"></div><div class="s" id="phS"></div></div>
+          <button class="watchers hidden" id="watchers" aria-label="Spectators"></button>
           <button class="icon-btn" id="leaveGame" aria-label="${App.lobby.hostId === App.me ? 'End game' : 'Leave game'}" title="${App.lobby.hostId === App.me ? 'End game' : 'Leave game'}">${ICON.exit}</button>
+          <button class="icon-btn" data-fxbtn aria-label="Sound & vibration">${fxIcon()}</button>
           <button class="icon-btn" id="logBtn" aria-label="Game log">${ICON.logbook}</button>
           <button class="icon-btn" id="rulesBtn" aria-label="How to play">${ICON.book}</button>
         </header>
@@ -374,6 +463,27 @@
     $('#rulesBtn').onclick = () => openWalkthrough(true);
     // End/leave asks first, in-app (browser confirm() is blocked on some phones and in the Claude link)
     $('#leaveGame').onclick = () => {
+      if (App.spectating) {
+        openSheet(`<h2>Stop watching?</h2><p class="sub">You can come back with the same link.</p><div class="opts"><button class="btn wide" data-yes>Leave table</button><button class="btn ghost wide" data-x>Keep watching</button></div>`, 'info');
+        $('#sheet [data-x]').onclick = () => closeSheet();
+        $('#sheet [data-yes]').onclick = () => { closeSheet(); App.net.call('leave'); store.del('session'); history.replaceState(null, '', location.pathname); App.go('home'); };
+        return;
+      }
+      if (App.mode === 'online' && App.v && !App.v.over) {
+        const host = App.lobby.hostId === App.me;
+        openSheet(`<h2>Leave this game?</h2><p class="sub">Watch instead: a bot plays your seat, you keep watching, and you’re seated again in the next game.</p>
+          <div class="opts"><button class="btn wide" data-watch>Watch instead</button>
+          <button class="btn blood wide" data-yes>${host ? 'End the game for everyone' : 'Leave the table'}</button>
+          <button class="btn ghost wide" data-x>Keep playing</button></div>`, 'info');
+        $('#sheet [data-x]').onclick = () => closeSheet();
+        $('#sheet [data-watch]').onclick = async () => { closeSheet(); const r = await App.net.call('watch'); if (r && r.ok) toast('You’re watching. A bot is playing your seat.'); else if (r) toast(r.error); };
+        $('#sheet [data-yes]').onclick = async () => {
+          closeSheet();
+          if (host) { const r = await App.net.call('endGame'); if (r && r.ok === false) toast(r.error); return; }
+          App.net.call('leave'); store.del('session'); history.replaceState(null, '', location.pathname); App.go('home');
+        };
+        return;
+      }
       const host = App.lobby.hostId === App.me;
       openSheet(`<h2>${host ? 'End the game for everyone?' : 'Leave this game?'}</h2><p class="sub">${host ? 'Everyone sees the final standings straight away.' : 'Your seat plays itself until you rejoin with the same link.'}</p><div class="opts"><button class="btn blood wide" data-yes>${host ? 'End game' : 'Leave game'}</button><button class="btn ghost wide" data-x>Keep playing</button></div>`, 'info', 'leave');
       $('#sheet [data-x]').onclick = () => closeSheet();
@@ -399,7 +509,10 @@
   function renderGame() {
     const v = App.v; if (!v || !$('#game')) return;
     renderHeader(v); renderSeats(v); renderCenter(v); renderStatuses(v); renderOrder(v);
-    renderMe(v); renderHand(v); renderActionbar(v); renderPrompt(v); renderOffers(v);
+    $('#game').classList.toggle('spectating', !!App.spectating);
+    renderWatchers();
+    if (App.spectating) { renderWatchingBar(v); $('#hand').innerHTML = ''; } else { renderMe(v); renderHand(v); renderPrompt(v); renderOffers(v); }
+    renderActionbar(v);
     aimEyes(v);
     processEvents(v.events);
     renderTicker(v);
@@ -426,7 +539,8 @@
   function seatLayout(v) {
     const others = []; const n = v.players.length;
     const meIdx = v.players.findIndex((p) => p.id === App.me);
-    for (let i = 1; i < n; i++) others.push(v.players[(meIdx + i) % n]);
+    if (meIdx < 0) others.push(...v.players); // spectators: everyone sits round the table
+    else for (let i = 1; i < n; i++) others.push(v.players[(meIdx + i) % n]);
     // Seats go round the actual table area, spaced evenly by distance (not angle) so that
     // wide laptops and narrow phones both keep players apart; crowded tables shrink the seats.
     const k = others.length; const pos = {};
@@ -517,6 +631,28 @@
     if (isN) $('#negoLbl').textContent = `Negotiate out loud · ${(p.skips || []).length}/${v.players.length} ready`;
   }
 
+  // ------------------------------------------------------------------ spectators
+  // Players get a quiet eye in the header (tap for names) and a soft note when someone starts watching.
+  const EYE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="3.2" fill="currentColor"/></svg>';
+  let seenWatchers = null;
+  function noticeSpectators(lobby) {
+    const list = (lobby && lobby.spectators) || []; const ids = new Set(list.map((s) => s.id));
+    if (seenWatchers && App.screen === 'game') for (const s of list) if (!seenWatchers.has(s.id) && s.id !== App.me) toast(`${s.name} is watching`);
+    seenWatchers = ids;
+  }
+  function renderWatchers() {
+    const b = $('#watchers'); if (!b) return; const list = (App.lobby.spectators || []).filter((s) => s.id !== App.me);
+    b.classList.toggle('hidden', !list.length); b.innerHTML = EYE + `<span>${list.length}</span>`;
+    b.title = list.length ? 'Watching: ' + list.map((s) => s.name).join(', ') : '';
+    b.onclick = () => openSheet(`<h2>Watching</h2><p class="sub">Spectators see the table, gold and played cards. They never see anyone’s hand.</p><div class="opts">${list.map((s) => `<div class="watch-row">${EYE}<b>${esc(s.name)}</b><span>${s.seatNext ? 'joins next game' : 'just watching'}</span></div>`).join('')}</div><div class="opts" style="margin-top:10px"><button class="btn ghost wide" data-x>Close</button></div>`, 'info'), setTimeout(() => { const x = $('#sheet [data-x]'); if (x) x.onclick = () => closeSheet(); });
+  }
+  function renderWatchingBar(v) {
+    const f = $('#meFig'); if (f.dataset.k !== 'watch') { f.dataset.k = 'watch'; f.className = 'fig watch-eye'; f.innerHTML = EYE; }
+    $('#meName').textContent = 'You’re watching';
+    $('#meRole').textContent = 'You can’t see anyone’s hand';
+    $('#myKnights').innerHTML = ''; $('#meGold').textContent = ''; $('#meGoldBar').style.width = '0';
+  }
+
   function renderMe(v) {
     const me = P(App.me); if (!me) return;
     const isK = me.id === v.kingId;
@@ -602,6 +738,10 @@
     const bar = $('#actionbar'); const p = v.prompt;
     let html = '';
     if (v.over) html = '';
+    else if (App.spectating) {
+      const me = (App.lobby.spectators || []).find((s) => s.id === App.me);
+      html = `<div class="msg">${me && me.seatNext ? 'You’ll be seated in the next game.' : 'Just watching.'}</div><button class="btn small ghost" id="seatNext">${me && me.seatNext ? 'Just watch' : 'Play next game'}</button>`;
+    }
     else if (p && p.kind === 'turn' && p.forMe) html = `<div class="msg">${v.kingId === App.me ? 'Play your crown cards.' : 'Play a card, or place one face down as a Knight.'} ${v.playsLeft} left.</div><button class="btn small" id="endTurn">End turn</button>`;
     else if (p && p.kind === 'negotiation') {
       const ready = (p.skips || []).includes(App.me);
@@ -618,6 +758,7 @@
     }
     if (bar.dataset.h !== html) { bar.dataset.h = html; bar.innerHTML = html; }
     const et = $('#endTurn'); if (et) et.onclick = () => { send({ type: 'answer', promptId: p.id, value: { action: 'end' } }); };
+    const sn = $('#seatNext'); if (sn) sn.onclick = () => { const me = (App.lobby.spectators || []).find((s) => s.id === App.me); App.net.call('seatNext', { on: !(me && me.seatNext) }); };
     const tr = $('#trade'); if (tr) tr.onclick = () => openTrade(null);
     const co = $('#cancelOffer'); if (co) co.onclick = () => { const o = (App.v.offers || []).find((x) => x.from === App.me); if (o) send({ type: 'cancelOffer', id: o.id }); };
     const rd = $('#ready'); if (rd) rd.onclick = () => send({ type: 'answer', promptId: p.id, value: (p.skips || []).includes(App.me) ? 'unskip' : 'skip' });
@@ -698,7 +839,7 @@
     const p = App.v.prompt;
     if (p && p.forMe && p.kind === 'choosePlayer' && p.options.includes(id)) { answer(p, id); return; }
     const q = P(id); if (!q) return;
-    if (p && p.kind === 'negotiation' && id !== App.me) { openTrade(id); return; }
+    if (p && p.kind === 'negotiation' && id !== App.me && !App.spectating) { openTrade(id); return; }
     const st = App.v.statuses.filter((s) => s.pids.includes(id));
     openInfo(`<h2>${esc(q.name)}${id === App.v.kingId ? ' — the King' : ''}</h2><p class="sub">${q.gold} gold · ${q.handCount} noble card${q.handCount === 1 ? '' : 's'}${id === App.v.kingId ? ` · ${q.kingHandCount} crown cards` : ''} · ${q.knights.length} face-down</p>${st.map((s) => `<p class="sub"><b>${esc(s.label)}:</b> ${esc(s.text)}</p>`).join('')}`);
   }
@@ -1197,6 +1338,30 @@
     RX.primed = true;
   }
 
+  // One sound per event, kept quiet; coins are throttled so a busy moment doesn't turn into a slot machine.
+  let lastCoin = 0;
+  function soundFor(e) {
+    // haptics for moments that are about you (betrayals and your turn already buzz elsewhere)
+    if (e.type === 'crown' && (e.to === App.me || e.from === App.me)) buzz(e.to === App.me ? [30, 60, 30, 60, 80] : [120]);
+    if (e.type === 'heist' && e.from === App.me) buzz([80, 50, 160]);
+    if (e.type === 'flip' && e.pid === App.me) buzz(e.real ? [20, 30, 20] : [100]);
+    if (!FX.sound) return;
+    switch (e.type) {
+      case 'gold': { const t = Date.now(); if (t - lastCoin < 140) return; lastCoin = t; play('coin', e.amount >= 400 ? 3 : e.amount >= 200 ? 2 : 1); break; }
+      case 'play': case 'cardSteal': case 'cardDiscard': play('card'); break;
+      case 'deal': if (e.kind === 'swap') { play('card'); setTimeout(() => play('card'), 160); } break;
+      case 'roll': play('dice'); break;
+      case 'crownFlip': play(e.crown ? 'crown' : 'flip'); break;
+      case 'crown': play('crown'); break;
+      case 'betray': play('betray'); break;
+      case 'bomb': play('bomb'); break;
+      case 'flip': play(e.real ? 'block' : 'bluff'); break;
+      case 'shield': play('block'); break;
+      case 'turn': if (e.pid === App.me) play('turn'); break;
+      case 'round': play('round'); break;
+      case 'gameOver': play(e.winner === App.me ? 'win' : 'crown'); break;
+    }
+  }
   function processEvents(events) {
     const fresh = events.filter((e) => e.seq > App.lastSeq);
     if (!fresh.length) return;
@@ -1208,6 +1373,7 @@
       const at = delay;
       const run = (fn) => setTimeout(fn, at);
       if (['gold', 'betray', 'flip', 'crown', 'bomb', 'banner', 'plague'].includes(e.type)) setTimeout(() => reactTo(e), at + (e.type === 'gold' ? 650 : 150));
+      setTimeout(() => soundFor(e), at);
       switch (e.type) {
         case 'gold': run(() => coins(e.from, e.to, e.amount)); delay += 140; break;
         case 'deal': if (e.kind === 'swap') { run(() => swapBacks(e.from, e.to)); delay += 300; } else if (e.to === App.me) run(() => toast(`${nm(e.from)} gave you ${e.amount} gold`)); break;
@@ -1263,12 +1429,101 @@
     const endedEarly = v.endReason;
     el.innerHTML = `<div class="crownbig">${crownSVG('#f6d878')}</div><h1 class="display">${endedEarly === 'not-enough-players' ? 'Game ended early' : v.endReason === 'host-ended' ? 'Game ended by the host' : v.winner === App.me ? 'Long live you' : esc(nm(v.winner))}</h1><div class="sub">${endedEarly === 'not-enough-players' ? 'There are not enough players to continue.' : v.endReason === 'host-ended' ? 'The host ended the game.' : v.winner === App.me ? 'You end the game wearing the crown.' : 'ends the game wearing the crown.'}</div>
       <div class="standings">${(v.standings || []).map((s) => `<div class="s ${s.id === v.winner ? 'w' : ''}"><span>${s.king ? '♛ ' : ''}${esc(s.id === App.me ? s.name + ' (you)' : s.name)}</span><span class="g">${s.gold}</span></div>`).join('')}</div>
-      <div style="display:grid;gap:10px;width:100%;max-width:380px">${host ? `<button class="btn wide" id="again">Play again</button>` : `<p class="sub">Waiting for the host to start another game…</p>`}${App.tv ? '' : '<button class="btn ghost wide" id="home">Leave table</button>'}</div>`;
+      ${(v.awards || []).length > 1 ? `<button class="btn wide gold" id="awardsBtn">See the awards</button>` : ''}
+      <div style="display:grid;gap:10px;width:100%;max-width:380px;margin-top:10px">${host ? `<button class="btn wide" id="again">Play again</button>` : `<p class="sub">${App.spectating ? 'You’ll be seated if the host starts another game. ' : ''}Waiting for the host to start another game…</p>`}${App.tv ? '' : '<button class="btn ghost wide" id="home">Leave table</button>'}</div>`;
     document.body.appendChild(el);
     if (!reduceMotion) for (let i = 0; i < 40; i++) { const c = document.createElement('div'); c.className = 'confetti'; c.style.left = Math.random() * 100 + '%'; c.style.background = ['#d9ab2e', '#f6d878', '#fbfaf6', '#9a6e14'][i % 4]; el.appendChild(c); c.animate([{ transform: `translateY(0) rotate(0)` }, { transform: `translateY(${innerHeight + 60}px) rotate(${720 * Math.random()}deg)` }], { duration: 2400 + Math.random() * 2400, delay: Math.random() * 1200, easing: 'cubic-bezier(.3,.6,.6,1)', fill: 'forwards' }); }
+    const ab = $('#awardsBtn', el); if (ab) ab.onclick = () => { track('viewed-awards', 'Opened the awards'); showAwards(v); };
     const ag = $('#again', el); if (ag) ag.onclick = async () => { el.remove(); const r = await App.net.call('rematch'); if (App.mode === 'solo') { App.screen = 'x'; App.net.push(); } else if (r && r.ok === false) toast(r.error); };
     if ($('#home', el)) $('#home', el).onclick = () => { App.net.call('leave'); store.del('session'); el.remove(); history.replaceState(null, '', location.pathname); App.go('home'); };
   }
+
+  // ------------------------------------------------------------------ end-of-game awards (optional, skippable)
+  function awardCard(a, v) {
+    const who = a.pid === App.me ? 'You' : nm(a.pid);
+    return `<div class="aw-card ${a.key === 'lastKing' ? 'king' : ''} ${a.pid === App.me ? 'mine' : ''}">
+      <div class="aw-fig fig">${figureSVG(a.key === 'lastKing')}</div>
+      <div class="aw-t">${esc(a.title)}</div><div class="aw-n">${esc(who)}</div><div class="aw-l">${esc(a.line)}</div></div>`;
+  }
+  function showAwards(v) {
+    const list = v.awards || []; if (!list.length) return;
+    let i = 0;
+    const el = document.createElement('div'); el.className = 'awards'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Awards');
+    const close = () => { el.remove(); document.removeEventListener('keydown', onKey); };
+    const onKey = (e) => { if (e.key === 'Escape') close(); else if (e.key === 'ArrowRight' || e.key === ' ') step(); };
+    const summary = () => {
+      el.innerHTML = `<div class="aw-head"><h2>The Chronicle</h2><button class="btn small ghost" data-close>Done</button></div>
+        <div class="aw-grid">${list.map((a) => awardCard(a, v)).join('')}</div>
+        <div class="aw-actions"><button class="btn wide" data-share>${navigator.share ? 'Share the result' : 'Save the result image'}</button></div>`;
+      $('[data-close]', el).onclick = close; $('[data-share]', el).onclick = () => shareResult(v);
+    };
+    const step = () => {
+      if (i >= list.length) return summary();
+      const a = list[i++];
+      el.innerHTML = `<div class="aw-head"><span class="aw-count">${i} of ${list.length}</span><button class="btn small ghost" data-skip>Skip</button></div>
+        <div class="aw-stage">${awardCard(a, v)}</div>
+        <div class="aw-actions"><button class="btn wide" data-next>${i < list.length ? 'Next award' : 'See them all'}</button></div>`;
+      const card = $('.aw-card', el); if (!reduceMotion) anim(card, [{ transform: 'rotateY(90deg) scale(.9)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 450, easing: 'cubic-bezier(.2,.8,.2,1.1)' });
+      play('award'); if (a.pid === App.me) buzz([20, 40, 20]);
+      $('[data-next]', el).onclick = step; $('[data-skip]', el).onclick = summary;
+    };
+    document.body.appendChild(el); document.addEventListener('keydown', onKey); step();
+  }
+
+  // A result card people can post: drawn on a canvas in the game's style, then shared or saved.
+  async function shareResult(v) {
+    track('shared-result', 'Shared or saved a result card');
+    try { await document.fonts.load('900 60px Archivo'); await document.fonts.load('700 30px Archivo'); } catch (e) {}
+    const W = 1080, H = 1350, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const x = cv.getContext('2d');
+    const F = (w, s) => `${w} ${s}px Archivo, Inter, system-ui, sans-serif`;
+    x.fillStyle = '#e2dfd8'; x.fillRect(0, 0, W, H);
+    // header
+    x.fillStyle = '#000'; x.font = F(900, 92); x.textBaseline = 'alphabetic';
+    x.fillText('ONE KING', 72, 170); x.fillText('ONE CROWN', 72, 262);
+    // the site's crowned-coin mark
+    const real = (id) => ((v.standings || []).find((s) => s.id === id) || {}).name || nm(id);
+    x.save(); x.translate(W - 72 - 170, 88); x.scale(1.7, 1.7);
+    x.fillStyle = '#c9a227'; x.beginPath(); x.arc(50, 52, 33, 0, 7); x.fill();
+    x.strokeStyle = '#000'; x.lineWidth = 4; x.beginPath(); x.arc(50, 52, 25, 0, 7); x.stroke();
+    x.fillStyle = '#000'; x.fill(new Path2D('M33 60V42l8 8 9-13 9 13 8-8v18z')); x.restore();
+    // winner banner
+    const list = v.awards || [], win = list[0];
+    x.fillStyle = '#000'; roundRect(x, 72, 310, W - 144, 170, 34); x.fill();
+    x.fillStyle = '#c9a227'; x.font = F(800, 30); x.fillText('THE LAST KING', 112, 368);
+    x.fillStyle = '#f6f4ee'; x.font = F(900, 64); x.fillText(fit(x, win ? real(win.pid) : '', W - 360), 112, 440);
+    x.fillStyle = '#c9a227'; x.font = F(900, 44); const g = win ? `${v.standings.find((s) => s.id === win.pid).gold} ◎` : ''; x.fillText(g, W - 112 - x.measureText(g).width, 440);
+    // awards
+    let y = 560;
+    for (const a of list.slice(1, 6)) {
+      x.fillStyle = '#000'; x.font = F(900, 40); x.fillText(a.title, 72, y);
+      x.font = F(700, 34); x.fillStyle = '#5c5a55'; const who = fit(x, real(a.pid), 380); x.fillText(who, W - 72 - x.measureText(who).width, y);
+      x.font = F(500, 30); x.fillStyle = '#3a3935'; x.fillText(fit(x, a.line, W - 144), 72, y + 44);
+      y += 118;
+    }
+    // final gold, if there's room
+    if (y < H - 230) {
+      x.fillStyle = '#5c5a55'; x.font = F(800, 26); x.fillText('FINAL GOLD', 72, y + 6);
+      x.font = F(600, 28); x.fillStyle = '#000';
+      const row = (v.standings || []).map((s) => `${real(s.id)} ${s.gold}`).join('  ·  ');
+      let line = '', ly = y + 48;
+      for (const part of row.split('  ·  ')) { const t = line ? line + '  ·  ' + part : part; if (x.measureText(t).width > W - 144 && line) { x.fillText(line, 72, ly); ly += 40; line = part; if (ly > H - 170) break; } else line = t; }
+      if (line && ly <= H - 170) x.fillText(line, 72, ly);
+    }
+    // footer
+    x.fillStyle = '#000'; x.fillRect(0, H - 140, W, 140);
+    x.fillStyle = '#f6f4ee'; x.font = F(800, 34); const url = (location.protocol.startsWith('http') && !/localhost|^\d/.test(location.hostname) ? location.host : 'one-king-one-crown-a645.onrender.com');
+    x.fillText(fit(x, 'Play free: ' + url, W - 144), 72, H - 78);
+    x.fillStyle = '#9b978d'; x.font = F(500, 24); x.fillText('Unofficial fan adaptation of One King One Crown by Yancey International', 72, H - 38);
+    const blob = await new Promise((r) => cv.toBlob(r, 'image/png'));
+    const file = new File([blob], 'one-king-one-crown-result.png', { type: 'image/png' });
+    try {
+      if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: 'One King One Crown', text: win ? `${real(win.pid)} took the crown. Play free: https://${url}` : '' }); return; }
+    } catch (e) { if (e && e.name === 'AbortError') return; }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    toast('Result image saved');
+  }
+  function roundRect(x, l, t, w, h, r) { x.beginPath(); x.moveTo(l + r, t); x.arcTo(l + w, t, l + w, t + h, r); x.arcTo(l + w, t + h, l, t + h, r); x.arcTo(l, t + h, l, t, r); x.arcTo(l, t, l + w, t, r); x.closePath(); }
+  function fit(x, s, max) { s = String(s); if (x.measureText(s).width <= max) return s; while (s.length > 1 && x.measureText(s + '…').width > max) s = s.slice(0, -1); return s + '…'; }
 
   // ------------------------------------------------------------------ log + rules
   function renderLog() {
@@ -1276,6 +1531,7 @@
     $('#logBody').innerHTML = v.log.slice().reverse().map((l) => `<div class="log-item ${l.kind}">${esc(l.text)}</div>`).join('');
   }
   function knock() {
+    if (!FX.sound) return;
     try {
       const AudioContext = window.AudioContext || window.webkitAudioContext;
       if (!AudioContext) return;

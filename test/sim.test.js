@@ -1,7 +1,7 @@
 // Thousands of full games with random bot play. Checks invariants every step.
 const { Game, botAnswer, botSpontaneous, CARDS } = require('../shared/engine.js');
 const N = +process.argv[2] || 3000;
-const stats = { games: 0, errors: 0, stalls: 0, betrayals: 0, kingChanges: 0, plays: {}, winnersRichest: 0, steps: 0, byPlayers: {} };
+const stats = { awards: {}, sample: null, games: 0, errors: 0, stalls: 0, betrayals: 0, kingChanges: 0, plays: {}, winnersRichest: 0, steps: 0, byPlayers: {} };
 const problems = [];
 const origErr = console.error; console.error = (...a) => { stats.errors++; if (problems.length < 10) problems.push(a.map(String).join(' ').slice(0, 300)); };
 for (let gi = 0; gi < N; gi++) {
@@ -32,8 +32,15 @@ for (let gi = 0; gi < N; gi++) {
   const ktotal = g.kingDeck.length + g.kingDiscard.length + g.players.reduce((a, q) => a + q.kingHand.length + q.knights.filter((k) => CARDS[k.card.key].deck === 'king').length, 0);
   if (total !== 74 || ktotal !== 25) { stats.errors++; problems.push(`card count noble=${total} king=${ktotal}`); }
   for (const l of g.log) { const m = l.text.match(/ plays (.+)\.$/); if (m) stats.plays[m[1]] = (stats.plays[m[1]] || 0) + 1; }
+  // awards: the winner always gets one, nobody gets two (besides the winner's own), every line is filled in
+  const aw = g.view('p0').awards || [];
+  if (!aw.length || aw[0].key !== 'lastKing' || aw[0].pid !== g.winner) { stats.errors++; problems.push('awards: no Last King'); }
+  const others = aw.slice(1).map((a) => a.pid).filter((id) => id !== g.winner);
+  if (new Set(others).size !== others.length) { stats.errors++; problems.push('awards: someone got two'); }
+  for (const a of aw) { if (!a.line || /undefined|NaN/.test(a.line)) { stats.errors++; problems.push('awards: bad line ' + a.line); } stats.awards[a.key] = (stats.awards[a.key] || 0) + 1; }
+  if (gi === 7) stats.sample = aw.map((a) => `${a.title}: ${g.name(a.pid)} - ${a.line}`);
   if (g.P(g.winner).gold >= Math.max(...g.players.map((q) => q.gold))) stats.winnersRichest++; // ties count: equal gold can't take the crown
 }
 console.error = origErr;
-console.log(JSON.stringify({ games: stats.games, stalls: stats.stalls, errors: stats.errors, steps: stats.steps, betrayals: stats.betrayals, kingChanges: stats.kingChanges, byPlayers: stats.byPlayers, distinctCardsPlayed: Object.keys(stats.plays).length, kingAlsoRichest: (stats.winnersRichest / stats.games * 100).toFixed(0) + '%' }));
+console.log(JSON.stringify({ awards: stats.awards, sample: stats.sample, games: stats.games, stalls: stats.stalls, errors: stats.errors, steps: stats.steps, betrayals: stats.betrayals, kingChanges: stats.kingChanges, byPlayers: stats.byPlayers, distinctCardsPlayed: Object.keys(stats.plays).length, kingAlsoRichest: (stats.winnersRichest / stats.games * 100).toFixed(0) + '%' }));
 if (problems.length) console.log([...new Set(problems)].slice(0, 15).join('\n'));

@@ -7,7 +7,8 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "build:solo": "node tools/build-solo.js"
+    "build:solo": "node tools/build-solo.js",
+    "test": "node test/cards.test.js && node test/flow.test.js && node test/order.test.js && node test/room.test.js && node test/spectator.test.js && node test/sim.test.js 2000"
   },
   "dependencies": {
     "express": "^4.21.2",

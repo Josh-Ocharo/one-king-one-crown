@@ -14,6 +14,8 @@
     constructor(code, opts = {}) {
       this.code = code;
       this.members = []; // {id, name, bot, token, connected, color}
+      // Spectators see only what everyone at the table can see: never a hand. They're seated in the next game.
+      this.spectators = []; // {id, name, token, connected, seatNext}
       this.hostId = null;
       this.game = null;
       this.settings = { negotiationSecs: 120 };
@@ -28,15 +30,51 @@
     nextColor() { return COLORS.find((c) => !this.usedColors().includes(c)) || COLORS[this.members.length % COLORS.length]; }
 
     join(name, token) {
-      let m = token && this.members.find((x) => x.token === token);
+      let m = token && this.members.find((x) => x.token === token && !x.standIn);
       if (m) { m.connected = true; m.left = false; clearTimeout(m._grace); if (this.game && this.game.P(m.id)) this.game.P(m.id).connected = true; if (name && !this.game) m.name = name; this.changed(); return m; }
-      if (this.game) return null;
-      if (this.members.length >= 8) return null;
+      const s = token && this.spectators.find((x) => x.token === token);
+      if (s) { s.connected = true; clearTimeout(s._grace); this.changed(); return s; }
+      // a game in progress or a full table: come in and watch
+      if (this.game || this.members.length >= 8) return this.addSpectator(name, token);
       m = { id: this.newId(), name: (name || 'Noble').slice(0, 18), bot: false, token: token || Math.random().toString(36).slice(2), connected: true, color: this.nextColor() };
       this.members.push(m);
       if (!this.hostId) this.hostId = m.id;
       this.changed();
       return m;
+    }
+    addSpectator(name, token) {
+      if (this.spectators.length >= Room.MAX_SPECTATORS) return null;
+      const s = { id: 's' + (++this.idSeq) + Math.random().toString(36).slice(2, 6), name: (name || 'Noble').slice(0, 18), token: token || Math.random().toString(36).slice(2), connected: true, spectator: true, seatNext: true };
+      this.spectators.push(s); if (!this.hostId) this.hostId = s.id;
+      this.changed(); return s;
+    }
+    spectator(id) { return this.spectators.find((s) => s.id === id); }
+    // A player steps out to watch. Mid-game a bot takes over their seat so the game carries on.
+    watch(id) {
+      const m = this.members.find((x) => x.id === id && !x.bot); if (!m) return null;
+      const s = { id: 's' + (++this.idSeq) + Math.random().toString(36).slice(2, 6), name: m.name, token: m.token, connected: true, spectator: true, seatNext: true };
+      clearTimeout(m._grace);
+      if (this.game && !this.game.over) {
+        m.bot = true; m.standIn = s.id; m.token = null; m.connected = true; m.left = false;
+        const gp = this.game.P(m.id); gp.bot = true; gp.connected = true;
+        this.game.say(`${m.name} steps away to watch. A bot plays their seat.`, 'dim');
+        this._lastPromptId = null; // let the bot answer anything it's waiting on
+      } else {
+        this.members = this.members.filter((x) => x !== m);
+      }
+      this.spectators.push(s);
+      if (this.hostId === id) { const h = this.members.find((x) => !x.bot && x.connected); this.hostId = h ? h.id : s.id; }
+      this.changed(); return s;
+    }
+    setSeatNext(id, on) {
+      const s = this.spectator(id); if (!s) return;
+      s.seatNext = !!on;
+      // between games there's no need to wait: take a free seat now
+      if (on && !this.game && this.members.length < 8) {
+        this.spectators = this.spectators.filter((x) => x !== s);
+        this.members.push({ id: s.id, name: s.name, bot: false, token: s.token, connected: true, color: this.nextColor() });
+      }
+      this.changed();
     }
     addBot() {
       if (this.game || this.members.length >= 8) return null;
@@ -52,6 +90,13 @@
       this.changed();
     }
     disconnect(id, opts = {}) {
+      const sp = this.spectator(id);
+      if (sp) {
+        if (opts.left) this.spectators = this.spectators.filter((x) => x !== sp);
+        else { sp.connected = false; clearTimeout(sp._grace); sp._grace = setTimeout(() => { if (!sp.connected) { this.spectators = this.spectators.filter((x) => x !== sp); this.changed(); } }, Room.GRACE_MS); }
+        if (this.hostId === id) { const h = this.members.find((x) => !x.bot && x.connected) || this.spectators.find((x) => x.connected); this.hostId = h ? h.id : null; }
+        this.changed(); return;
+      }
       const m = this.members.find((x) => x.id === id); if (!m) return;
       m.connected = false;
       if (this.game && this.game.P(id)) this.game.P(id).connected = false;
@@ -93,10 +138,23 @@
       this.changed();
       return { ok: true };
     }
-    restart() { this.stopTimers(); this.game = null; this.members = this.members.filter((m) => m.bot || m.connected); this.changed(); }
+    restart() {
+      this.stopTimers(); this.game = null;
+      // stand-in bots step aside, connected players stay, and spectators who want a seat take the free ones
+      this.members = this.members.filter((m) => !m.standIn && (m.bot || m.connected));
+      for (const s of this.spectators.filter((x) => x.connected && x.seatNext)) {
+        if (this.members.length >= 8) { const b = this.members.findIndex((m) => m.bot); if (b < 0) break; this.members.splice(b, 1); }
+        this.members.push({ id: s.id, name: s.name, bot: false, token: s.token, connected: true, color: this.nextColor() });
+        this.spectators = this.spectators.filter((x) => x !== s);
+      }
+      this.spectators = this.spectators.filter((x) => x.connected);
+      if (!this.members.some((m) => m.id === this.hostId)) { const h = this.members.find((m) => !m.bot) || this.spectators[0]; this.hostId = h ? h.id : null; }
+      this.changed();
+    }
 
     act(pid, action) {
       if (!this.game) return { ok: false, error: 'Not started' };
+      if (!this.game.P(pid)) return { ok: false, error: 'You’re watching this game' };
       const r = this.game.act(pid, action);
       if (r.ok) this.changed();
       return r;
@@ -166,7 +224,9 @@
     lobbyView(forId) {
       return {
         code: this.code, hostId: this.hostId, you: forId, started: !!this.game, settings: this.settings,
-        members: this.members.map((m) => ({ id: m.id, name: m.name, bot: m.bot, connected: m.connected, color: m.color })),
+        members: this.members.map((m) => ({ id: m.id, name: m.name, bot: m.bot, connected: m.connected, color: m.color, standIn: !!m.standIn })),
+        spectators: this.spectators.filter((s) => s.connected).map((s) => ({ id: s.id, name: s.name, seatNext: s.seatNext })),
+        spectating: !!this.spectator(forId),
       };
     }
     viewFor(id) {
@@ -176,5 +236,6 @@
     }
   }
   Room.GRACE_MS = 120000;
+  Room.MAX_SPECTATORS = 20;
   return { Room, COLORS };
 });

@@ -157,6 +157,24 @@ test('Lose a card mid-turn? Draw a replacement straight away', () => {
   ok(g.P('p2').hand.length >= 8, 'victim refilled to 8: ' + g.P('p2').hand.length);
 });
 
+
+// ---- End-of-game awards
+test('Awards: the winner is The Last King, and nobody else gets two awards', () => {
+  const g = table([1000, 600, 600, 600]);
+  Object.assign(g.st('p1'), { betrayWins: 2, stolen: 900, supported: 3 }); Object.assign(g.st('p2'), { robbed: 2, lostToBetrayal: 900 }); Object.assign(g.st('p3'), { supported: 1, gifts: 300 });
+  g.finish(); const a = g.view('p1').awards; const by = Object.fromEntries(a.map((x) => [x.key, x.pid]));
+  eq(a[0].key, 'lastKing'); eq(by.backstabber, 'p1'); eq(by.mostBetrayed, 'p2'); eq(by.masterOfCoin, 'p3');
+  ok(!by.partnerInCrime || by.partnerInCrime !== 'p1', 'p1 already has an award');
+  ok(a.every((x) => x.line && !/undefined|NaN/.test(x.line)), JSON.stringify(a));
+});
+test('Awards: gold given in negotiation counts towards Master of Coin', () => {
+  const g = table([1000, 900, 600, 600]); nego(g); ok(g.act('p1', { type: 'give', to: 'p2', amount: 300 }).ok); eq(g.st('p1').gifts, 300);
+});
+test('Awards: a successful betrayal is tallied for both sides', () => {
+  const g = table([1000, 600, 600, 600]); drive(g, g.betrayalFlow('p1', card('betrayal'), 'p2'), { answer: (p) => (p.kind === 'support' ? 'support' : p.options ? p.options[0] : null) });
+  eq([g.st('p1').betrayWins, g.st('p2').robbed, g.st('p3').supported], [1, 1, 1]); ok(g.st('p1').stolen > 0);
+});
+
 // ---- full game
 test('Full game: 4 rounds, negotiation after the turns of rounds 1–3 (none in round 4), ends with the King as winner', () => {
   const g = new Game(['a', 'b', 'c', 'd', 'e'].map((id) => ({ id, name: id })), { negotiationSecs: 1 });
