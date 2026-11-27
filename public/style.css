@@ -699,3 +699,19 @@ input { font: inherit; }
   .status-strip { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; max-height: none; }
   .status-chip { flex: none; max-width: none; white-space: nowrap; }
 }
+/* never scroll sideways: vertical scrollers stay vertical, and closed drawers don't stick out past the edge */
+html, body, #app { max-width: 100%; overflow-x: hidden; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+#app { overflow: clip; }
+.home, .lobby, .sheet, .drawer, .drawer .db, .end, .awards, .fx-modal, .fx-panel { overflow-x: hidden; }
+.home > *, .lobby > *, .sheet > *, .end > *, .awards > * { max-width: 100%; min-width: 0; }
+.drawer { visibility: hidden; transition: transform .35s var(--ease), visibility 0s linear .35s; }
+.drawer.on { visibility: visible; transition: transform .35s var(--ease), visibility 0s; }
+.wordmark { overflow-wrap: anywhere; }
+.wordmark .row2 > span:first-child { min-width: 0; }
+img, svg, video, canvas { max-width: 100%; }
+/* title: "One Crown" and the crown always share a line; JS sizes the title to fit the width */
+.wordmark { overflow-wrap: normal; }
+.wordmark span { white-space: nowrap; }
+.wordmark .row2 { gap: .14em; flex-wrap: nowrap; }
+.mast .crownmark { width: 1.05em; flex: none; margin-bottom: .04em; }
+.wordmark .row2 > span:first-child { flex: none; min-width: auto; }

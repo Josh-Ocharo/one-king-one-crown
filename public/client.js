@@ -636,6 +636,19 @@
     void T;
   }
 
+  // Size the big title so its widest line ("One Crown" plus the crown) fits the screen exactly.
+  function fitWordmark() {
+    for (const h of $$('.wordmark')) {
+      h.style.fontSize = ''; const max = parseFloat(getComputedStyle(h).fontSize) || 80;
+      const avail = h.clientWidth; let wide = 0;
+      for (const line of h.children) wide = Math.max(wide, line.scrollWidth);
+      if (avail && wide) h.style.fontSize = Math.min(max, Math.floor(max * avail / wide * 0.98)) + 'px';
+    }
+  }
+  addEventListener('resize', () => requestAnimationFrame(fitWordmark));
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => fitWordmark());
+  { let q = 0; new MutationObserver(() => { if (q) return; q = requestAnimationFrame(() => { q = 0; if (document.querySelector('.wordmark:not([data-fit])')) { fitWordmark(); $$('.wordmark').forEach((h) => h.dataset.fit = '1'); } }); }).observe(document.getElementById('app') || document.body, { childList: true, subtree: true }); }
+
   function setGold(el, id, val, small) {
     const prev = App.ui.gold[id];
     App.ui.gold[id] = val;
