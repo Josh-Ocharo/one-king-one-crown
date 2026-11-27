@@ -24,7 +24,38 @@
       this.onChange = opts.onChange || (() => {});
       this._timer = null; this._botTimers = []; this._lastPromptId = null;
       this.idSeq = 0;
+      // Pacing: bots wait until the phones have finished showing what just happened (the round card,
+      // a banner, a card flying in) before they act. Tests run with a tiny timeScale and skip it.
+      this.pace = opts.pace != null ? opts.pace : (this.timeScale < 1 ? 0 : 1);
+      this._holdUntil = 0; this._bannerEnd = 0; this._evSeq = 0;
     }
+    // how long each kind of moment stays on screen (ms), matching the animations in public/client.js
+    noteEvents() {
+      const g = this.game; if (!g || !this.pace) return;
+      const now = Date.now(); let hold = this._holdUntil;
+      for (const e of g.events) {
+        if (e.seq <= this._evSeq) continue; this._evSeq = e.seq;
+        let d = 0;
+        switch (e.type) {
+          case 'round': d = 2700; this._bannerEnd = now; break;                 // "Round ONE" card
+          case 'crown': d = 3200; break;                                         // crown flies across + banner
+          case 'crownFlip': d = 1600; break;                                     // turning over the King card
+          case 'banner': { const long = ['social', 'betray', 'crown', 'bomb'].includes(e.kind); // banners queue one after another
+            if (['betray', 'crown', 'bomb', 'social', 'block', 'announce'].includes(e.kind)) { this._bannerEnd = Math.max(this._bannerEnd, now) + (long ? 3100 : 2500); d = this._bannerEnd - now; }
+            break; }
+          case 'betray': d = 2200; break;
+          case 'play': d = 1500; break;                                          // the card flies to the middle and can be read
+          case 'roll': d = 1900; break;
+          case 'turn': d = 1300; break;                                          // whose turn it is now
+          case 'plague': case 'madKing': case 'bomb': d = 2200; break;
+          case 'swapSeats': case 'swapGold': case 'swapCards': case 'heist': d = 1600; break;
+          default: d = 0;
+        }
+        hold = Math.max(hold, now + d * this.pace);
+      }
+      this._holdUntil = hold;
+    }
+    waitMs() { return Math.max(0, this._holdUntil - Date.now()); }
     newId() { return 'p' + (++this.idSeq) + Math.random().toString(36).slice(2, 6); }
     usedColors() { return this.members.map((m) => m.color); }
     nextColor() { return COLORS.find((c) => !this.usedColors().includes(c)) || COLORS[this.members.length % COLORS.length]; }
@@ -137,6 +168,8 @@
       this.games = (this.games || 0) + 1;
       this.game = new OKOC.Game(this.members.map((m) => ({ id: m.id, name: m.name, bot: m.bot })), { negotiationSecs: this.settings.negotiationSecs, timeScale: this.timeScale });
       for (const m of this.members) this.game.P(m.id).connected = m.connected;
+      // a fresh game: its events count from zero, and the "Draw for the crown" screen gets a moment first
+      this._evSeq = 0; this._bannerEnd = 0; this._holdUntil = Date.now() + 1800 * this.pace;
       this.game.start();
       this.changed();
       return { ok: true };
@@ -166,7 +199,7 @@
     stopTimers() { clearTimeout(this._timer); this._botTimers.forEach(clearTimeout); this._botTimers = []; }
 
     changed() {
-      if (this.game) this.schedule();
+      if (this.game) { this.noteEvents(); this.schedule(); }
       this.onChange(this);
     }
 
@@ -199,26 +232,29 @@
                 if (c) g.act(pid, { type: 'offer', to: to.id, uid: c.uid });
               }
               g.act(pid, { type: 'answer', promptId: p.id, value: 'skip' }); this.changed();
-            }, lo + Math.random() * (hi - lo)));
+            }, this.waitMs() + lo + Math.random() * (hi - lo)));
             continue;
           }
-          const delay = (!pl.connected && !pl.bot) ? 2500 : (p.kind === 'roll' || p.kind === 'crownDraw' ? lo * 0.6 : lo) + Math.random() * (hi - lo);
-          this._botTimers.push(setTimeout(() => {
+          const delay = this.waitMs() + ((!pl.connected && !pl.bot) ? 2500 : (p.kind === 'roll' || p.kind === 'crownDraw' ? lo * 0.6 : lo) + Math.random() * (hi - lo));
+          const answer = () => {
             if (g.prompt !== p || (pid in p.answers && p.kind !== 'negotiation')) return;
+            // something new is still on screen (another player's card, a banner): wait for it
+            if (this.waitMs() > 60) { this._botTimers.push(setTimeout(answer, this.waitMs() + 150)); return; }
             const ans = pl.bot ? OKOC.botAnswer(g, pid, p, this.settings.botLevel) : g.defaultAnswer(pid, p);
             const r = g.act(pid, { type: 'answer', promptId: p.id, value: ans });
             if (!r.ok) g.act(pid, { type: 'answer', promptId: p.id, value: p.kind === 'turn' ? { action: 'end' } : g.defaultAnswer(pid, p) });
             this.changed();
-          }, delay));
+          };
+          this._botTimers.push(setTimeout(answer, delay));
         }
         // spontaneous bot betrayals during interruptible prompts
         if (p.interruptible && g.round >= 2) {
           for (const m of this.members) if (m.bot) {
             this._botTimers.push(setTimeout(() => {
-              if (g.prompt !== p) return;
+              if (g.prompt !== p || this.waitMs() > 60) return;
               const a = OKOC.botSpontaneous(g, m.id, this.settings.botLevel);
               if (a) { const r = g.act(m.id, a); if (r.ok) this.changed(); }
-            }, hi + Math.random() * hi * 2));
+            }, this.waitMs() + hi + Math.random() * hi * 2));
           }
         }
       }

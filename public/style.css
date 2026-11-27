@@ -729,3 +729,4 @@ img, svg, video, canvas { max-width: 100%; }
 .coach-off { font-size: 13px; font-weight: 700; color: #b9b4aa; text-decoration: underline; padding: 6px 0; }
 .guide-toggle { margin: 0; }
 @media (prefers-reduced-motion: reduce) { .coach { transition: opacity .2s; transform: translate(-50%, 0); } }
+.nego { transition: transform .35s var(--ease); }

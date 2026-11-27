@@ -760,6 +760,7 @@ img, svg, video, canvas { max-width: 100%; }
 .coach-off { font-size: 13px; font-weight: 700; color: #b9b4aa; text-decoration: underline; padding: 6px 0; }
 .guide-toggle { margin: 0; }
 @media (prefers-reduced-motion: reduce) { .coach { transition: opacity .2s; transform: translate(-50%, 0); } }
+.nego { transition: transform .35s var(--ease); }
 
 </style>
 </head>
@@ -2239,7 +2240,38 @@ img, svg, video, canvas { max-width: 100%; }
       this.onChange = opts.onChange || (() => {});
       this._timer = null; this._botTimers = []; this._lastPromptId = null;
       this.idSeq = 0;
+      // Pacing: bots wait until the phones have finished showing what just happened (the round card,
+      // a banner, a card flying in) before they act. Tests run with a tiny timeScale and skip it.
+      this.pace = opts.pace != null ? opts.pace : (this.timeScale < 1 ? 0 : 1);
+      this._holdUntil = 0; this._bannerEnd = 0; this._evSeq = 0;
     }
+    // how long each kind of moment stays on screen (ms), matching the animations in public/client.js
+    noteEvents() {
+      const g = this.game; if (!g || !this.pace) return;
+      const now = Date.now(); let hold = this._holdUntil;
+      for (const e of g.events) {
+        if (e.seq <= this._evSeq) continue; this._evSeq = e.seq;
+        let d = 0;
+        switch (e.type) {
+          case 'round': d = 2700; this._bannerEnd = now; break;                 // "Round ONE" card
+          case 'crown': d = 3200; break;                                         // crown flies across + banner
+          case 'crownFlip': d = 1600; break;                                     // turning over the King card
+          case 'banner': { const long = ['social', 'betray', 'crown', 'bomb'].includes(e.kind); // banners queue one after another
+            if (['betray', 'crown', 'bomb', 'social', 'block', 'announce'].includes(e.kind)) { this._bannerEnd = Math.max(this._bannerEnd, now) + (long ? 3100 : 2500); d = this._bannerEnd - now; }
+            break; }
+          case 'betray': d = 2200; break;
+          case 'play': d = 1500; break;                                          // the card flies to the middle and can be read
+          case 'roll': d = 1900; break;
+          case 'turn': d = 1300; break;                                          // whose turn it is now
+          case 'plague': case 'madKing': case 'bomb': d = 2200; break;
+          case 'swapSeats': case 'swapGold': case 'swapCards': case 'heist': d = 1600; break;
+          default: d = 0;
+        }
+        hold = Math.max(hold, now + d * this.pace);
+      }
+      this._holdUntil = hold;
+    }
+    waitMs() { return Math.max(0, this._holdUntil - Date.now()); }
     newId() { return 'p' + (++this.idSeq) + Math.random().toString(36).slice(2, 6); }
     usedColors() { return this.members.map((m) => m.color); }
     nextColor() { return COLORS.find((c) => !this.usedColors().includes(c)) || COLORS[this.members.length % COLORS.length]; }
@@ -2352,6 +2384,8 @@ img, svg, video, canvas { max-width: 100%; }
       this.games = (this.games || 0) + 1;
       this.game = new OKOC.Game(this.members.map((m) => ({ id: m.id, name: m.name, bot: m.bot })), { negotiationSecs: this.settings.negotiationSecs, timeScale: this.timeScale });
       for (const m of this.members) this.game.P(m.id).connected = m.connected;
+      // a fresh game: its events count from zero, and the "Draw for the crown" screen gets a moment first
+      this._evSeq = 0; this._bannerEnd = 0; this._holdUntil = Date.now() + 1800 * this.pace;
       this.game.start();
       this.changed();
       return { ok: true };
@@ -2381,7 +2415,7 @@ img, svg, video, canvas { max-width: 100%; }
     stopTimers() { clearTimeout(this._timer); this._botTimers.forEach(clearTimeout); this._botTimers = []; }
 
     changed() {
-      if (this.game) this.schedule();
+      if (this.game) { this.noteEvents(); this.schedule(); }
       this.onChange(this);
     }
 
@@ -2414,26 +2448,29 @@ img, svg, video, canvas { max-width: 100%; }
                 if (c) g.act(pid, { type: 'offer', to: to.id, uid: c.uid });
               }
               g.act(pid, { type: 'answer', promptId: p.id, value: 'skip' }); this.changed();
-            }, lo + Math.random() * (hi - lo)));
+            }, this.waitMs() + lo + Math.random() * (hi - lo)));
             continue;
           }
-          const delay = (!pl.connected && !pl.bot) ? 2500 : (p.kind === 'roll' || p.kind === 'crownDraw' ? lo * 0.6 : lo) + Math.random() * (hi - lo);
-          this._botTimers.push(setTimeout(() => {
+          const delay = this.waitMs() + ((!pl.connected && !pl.bot) ? 2500 : (p.kind === 'roll' || p.kind === 'crownDraw' ? lo * 0.6 : lo) + Math.random() * (hi - lo));
+          const answer = () => {
             if (g.prompt !== p || (pid in p.answers && p.kind !== 'negotiation')) return;
+            // something new is still on screen (another player's card, a banner): wait for it
+            if (this.waitMs() > 60) { this._botTimers.push(setTimeout(answer, this.waitMs() + 150)); return; }
             const ans = pl.bot ? OKOC.botAnswer(g, pid, p, this.settings.botLevel) : g.defaultAnswer(pid, p);
             const r = g.act(pid, { type: 'answer', promptId: p.id, value: ans });
             if (!r.ok) g.act(pid, { type: 'answer', promptId: p.id, value: p.kind === 'turn' ? { action: 'end' } : g.defaultAnswer(pid, p) });
             this.changed();
-          }, delay));
+          };
+          this._botTimers.push(setTimeout(answer, delay));
         }
         // spontaneous bot betrayals during interruptible prompts
         if (p.interruptible && g.round >= 2) {
           for (const m of this.members) if (m.bot) {
             this._botTimers.push(setTimeout(() => {
-              if (g.prompt !== p) return;
+              if (g.prompt !== p || this.waitMs() > 60) return;
               const a = OKOC.botSpontaneous(g, m.id, this.settings.botLevel);
               if (a) { const r = g.act(m.id, a); if (r.ok) this.changed(); }
-            }, hi + Math.random() * hi * 2));
+            }, this.waitMs() + hi + Math.random() * hi * 2));
           }
         }
       }
@@ -3003,6 +3040,12 @@ img, svg, video, canvas { max-width: 100%; }
   }
 
   // ------------------------------------------------------------------ game skeleton
+  let tableRO = null;
+  function watchTable() {
+    if (tableRO) tableRO.disconnect(); const tb = $('#table'); if (!tb || !window.ResizeObserver) return;
+    let q = 0; tableRO = new ResizeObserver(() => { if (q) return; q = requestAnimationFrame(() => { q = 0; const L = App.ui.layout; if (App.v && $('#game') && L && (tb.clientWidth !== L.w || tb.clientHeight !== L.h)) renderSeats(App.v); }); });
+    tableRO.observe(tb);
+  }
   function buildGame() {
     $('#app').innerHTML = `
       <div class="game" id="game">
@@ -3082,6 +3125,7 @@ img, svg, video, canvas { max-width: 100%; }
     App.ui = { seatEls: {}, handEls: {}, sheetMode: null, sheetKey: null, handTab: null, selected: null, gold: {} };
     startBlinking();
     startTicker();
+    watchTable();
   }
 
   // ------------------------------------------------------------------ game render
@@ -3099,7 +3143,11 @@ img, svg, video, canvas { max-width: 100%; }
     aimEyes(v);
     processEvents(v.events);
     coachState(v);
-    renderTicker(v);
+    renderTicker(v); // fills in the negotiation countdown, so measure after it
+    // the status bar, prompt text and order rail can change the table's size after the seats were placed:
+    // if it changed, place the seats again; then keep the middle clear of them
+    const tbl = $('#table'), L = App.ui.layout;
+    if (tbl && L && (tbl.clientWidth !== L.w || tbl.clientHeight !== L.h)) renderSeats(v); else fitMiddle();
     reactToStatuses(v);
     if (v.over && !$('.end') && !App.ui.endPending) { App.ui.endPending = true; setTimeout(showEnd, 2200); }
     if ($('#logDrawer').classList.contains('on')) renderLog();
@@ -3188,47 +3236,38 @@ img, svg, video, canvas { max-width: 100%; }
       else if (p && (p.answered || []).includes(q.id) && p.waiting.length > 1) mark = `<span class="tick">✓</span>`;
       const mk = $('.mark', el); if (mk.innerHTML !== mark) mk.innerHTML = mark;
     }
-    fitCenter(pos, scale);
+    const tb = $('#table'); App.ui.layout = { pos, scale, w: tb ? tb.clientWidth : 0, h: tb ? tb.clientHeight : 0 }; fitMiddle();
   }
 
   // The cards in the middle must never sit under a player. On short screens (Safari's toolbars, a status
   // banner, a big table) shrink the middle a little and nudge it up or down until every seat is clear.
-  function fitCenter(pos, scale) {
-    const ce = $('#center'), tb = $('#table'); if (!ce || !tb) return;
-    const W = tb.clientWidth, H = tb.clientHeight, T = tb.getBoundingClientRect();
-    // local extents (relative to the element's own centre, unscaled) of everything visible inside it
+  // Nothing in the middle of the table (the card piles, the negotiation timer) may ever cover a player:
+  // names and gold above all. Each middle element is shrunk a little and nudged up or down until every
+  // seat is clear, and as a last resort the seats themselves get smaller.
+  function fitMiddle() {
+    const L = App.ui.layout, tb = $('#table'); if (!L || !tb) return;
+    const { pos, scale } = L; const H = tb.clientHeight;
     const extents = (el, s) => { const R = el.getBoundingClientRect(), mx = (R.left + R.right) / 2, my = (R.top + R.bottom) / 2; let l = 0, r = 0, t = 0, b = 0;
       for (const ch of [el, ...el.querySelectorAll('*')]) { const q = ch.getBoundingClientRect(); if (!q.width || !q.height) continue; l = Math.min(l, (q.left - mx) / s); r = Math.max(r, (q.right - mx) / s); t = Math.min(t, (q.top - my) / s); b = Math.max(b, (q.bottom - my) / s); }
       return { l, r, t, b }; };
-    const cur = new DOMMatrix(getComputedStyle(ce).transform).a || 1;
-    const C = extents(ce, cur);
-    const cx = ce.offsetLeft, cy = ce.offsetTop;
-    const seats = Object.keys(pos).map((id) => { const el = App.ui.seatEls[id]; if (!el) return null; const sc = new DOMMatrix(getComputedStyle(el).transform).a || scale; return { el, p: pos[id], e: extents(el, sc) }; }).filter(Boolean);
-    const clear = (s, dy, k) => { const l = cx + C.l * s, r = cx + C.r * s, t = cy + dy + C.t * s, b = cy + dy + C.b * s;
-      if (t < 0 || b > H) return false; const ss = scale * k;
-      return seats.every(({ p, e }) => p.x + e.r * ss + 3 <= l || p.x + e.l * ss - 3 >= r || p.y + e.b * ss + 3 <= t || p.y + e.t * ss - 3 >= b); };
-    const dys = [0]; for (let d = 4; d <= H / 2; d += 4) dys.push(d, -d);
-    let best = null;
-    outer: for (const k of [1, 0.9, 0.8, 0.7, 0.6]) for (let s = 1; s >= 0.55; s = Math.round((s - 0.05) * 100) / 100) for (const dy of dys) if (clear(s, dy, k)) { best = { s, dy, k }; break outer; }
-    if (!best) best = { s: 0.55, dy: 0, k: 0.6 };
-    if (best.k !== 1) for (const { el } of seats) el.style.setProperty('--s', (scale * best.k).toFixed(3));
-    const tr = best.s === 1 && best.dy === 0 ? '' : `translate(-50%, calc(-50% + ${best.dy}px)) scale(${best.s})`;
-    if (ce.style.transform !== tr) ce.style.transform = tr;
-    void T;
-  }
-
-  // Size the big title so its widest line ("One Crown" plus the crown) fits the screen exactly.
-  function fitWordmark() {
-    for (const h of $$('.wordmark')) {
-      h.style.fontSize = ''; const max = parseFloat(getComputedStyle(h).fontSize) || 80;
-      const avail = h.clientWidth; let wide = 0;
-      for (const line of h.children) wide = Math.max(wide, line.scrollWidth);
-      if (avail && wide) h.style.fontSize = Math.min(max, Math.floor(max * avail / wide * 0.98)) + 'px';
+    const seats = Object.keys(pos).map((id) => { const el = App.ui.seatEls[id]; if (!el) return null; el.style.setProperty('--s', scale); return { el, p: pos[id], e: extents(el, scale) }; }).filter(Boolean);
+    let seatK = 1;
+    for (const ce of ['#center', '#nego'].map((q) => $(q)).filter((x) => x && x.offsetWidth && !x.classList.contains('hidden'))) {
+      const cur = new DOMMatrix(getComputedStyle(ce).transform).a || 1;
+      const C = extents(ce, cur); const cx = ce.offsetLeft, cy = ce.offsetTop;
+      const clear = (s, dy, k) => { const l = cx + C.l * s, r = cx + C.r * s, t = cy + dy + C.t * s, b = cy + dy + C.b * s;
+        if (t < 0 || b > H) return false; const ss = scale * k;
+        return seats.every(({ p, e }) => p.x + e.r * ss + 4 <= l || p.x + e.l * ss - 4 >= r || p.y + e.b * ss + 4 <= t || p.y + e.t * ss - 4 >= b); };
+      const dys = [0]; for (let d = 4; d <= H / 2; d += 4) dys.push(d, -d);
+      let best = null;
+      outer: for (const k of [1, 0.9, 0.8, 0.7, 0.6].filter((x) => x <= seatK)) for (let s = 1; s >= 0.5; s = Math.round((s - 0.05) * 100) / 100) for (const dy of dys) if (clear(s, dy, k)) { best = { s, dy, k }; break outer; }
+      if (!best) best = { s: 0.5, dy: 0, k: 0.6 };
+      seatK = Math.min(seatK, best.k);
+      const tr = best.s === 1 && best.dy === 0 ? '' : `translate(-50%, calc(-50% + ${best.dy}px)) scale(${best.s})`;
+      if (ce.style.transform !== tr) ce.style.transform = tr;
     }
+    if (seatK !== 1) for (const { el } of seats) el.style.setProperty('--s', (scale * seatK).toFixed(3));
   }
-  addEventListener('resize', () => requestAnimationFrame(fitWordmark));
-  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => fitWordmark());
-  { let q = 0; new MutationObserver(() => { if (q) return; q = requestAnimationFrame(() => { q = 0; if (document.querySelector('.wordmark:not([data-fit])')) { fitWordmark(); $$('.wordmark').forEach((h) => h.dataset.fit = '1'); } }); }).observe(document.getElementById('app') || document.body, { childList: true, subtree: true }); }
 
   function setGold(el, id, val, small) {
     const prev = App.ui.gold[id];
@@ -3253,6 +3292,8 @@ img, svg, video, canvas { max-width: 100%; }
     slot.setAttribute('aria-label', key ? `Last card played: ${CARDS[key].name}. Tap to read it.` : 'No card played yet');
     if (!slot.onclick) { slot.onclick = () => openLastCard(); slot.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openLastCard(); } }; }
     if (isN) $('#negoLbl').textContent = `Negotiate out loud · ${(p.skips || []).length}/${v.players.length} ready`;
+    // draw the countdown now (the ticking timer updates it), so the middle is measured at its real size
+    if (isN && !$('#negoClock').textContent) { const s = Math.ceil(Math.max(0, p.deadline - now()) / 1000); $('#negoClock').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; }
   }
 
   // ------------------------------------------------------------------ spectators

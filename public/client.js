@@ -514,6 +514,12 @@
   }
 
   // ------------------------------------------------------------------ game skeleton
+  let tableRO = null;
+  function watchTable() {
+    if (tableRO) tableRO.disconnect(); const tb = $('#table'); if (!tb || !window.ResizeObserver) return;
+    let q = 0; tableRO = new ResizeObserver(() => { if (q) return; q = requestAnimationFrame(() => { q = 0; const L = App.ui.layout; if (App.v && $('#game') && L && (tb.clientWidth !== L.w || tb.clientHeight !== L.h)) renderSeats(App.v); }); });
+    tableRO.observe(tb);
+  }
   function buildGame() {
     $('#app').innerHTML = `
       <div class="game" id="game">
@@ -593,6 +599,7 @@
     App.ui = { seatEls: {}, handEls: {}, sheetMode: null, sheetKey: null, handTab: null, selected: null, gold: {} };
     startBlinking();
     startTicker();
+    watchTable();
   }
 
   // ------------------------------------------------------------------ game render
@@ -610,7 +617,11 @@
     aimEyes(v);
     processEvents(v.events);
     coachState(v);
-    renderTicker(v);
+    renderTicker(v); // fills in the negotiation countdown, so measure after it
+    // the status bar, prompt text and order rail can change the table's size after the seats were placed:
+    // if it changed, place the seats again; then keep the middle clear of them
+    const tbl = $('#table'), L = App.ui.layout;
+    if (tbl && L && (tbl.clientWidth !== L.w || tbl.clientHeight !== L.h)) renderSeats(v); else fitMiddle();
     reactToStatuses(v);
     if (v.over && !$('.end') && !App.ui.endPending) { App.ui.endPending = true; setTimeout(showEnd, 2200); }
     if ($('#logDrawer').classList.contains('on')) renderLog();
@@ -699,47 +710,38 @@
       else if (p && (p.answered || []).includes(q.id) && p.waiting.length > 1) mark = `<span class="tick">✓</span>`;
       const mk = $('.mark', el); if (mk.innerHTML !== mark) mk.innerHTML = mark;
     }
-    fitCenter(pos, scale);
+    const tb = $('#table'); App.ui.layout = { pos, scale, w: tb ? tb.clientWidth : 0, h: tb ? tb.clientHeight : 0 }; fitMiddle();
   }
 
   // The cards in the middle must never sit under a player. On short screens (Safari's toolbars, a status
   // banner, a big table) shrink the middle a little and nudge it up or down until every seat is clear.
-  function fitCenter(pos, scale) {
-    const ce = $('#center'), tb = $('#table'); if (!ce || !tb) return;
-    const W = tb.clientWidth, H = tb.clientHeight, T = tb.getBoundingClientRect();
-    // local extents (relative to the element's own centre, unscaled) of everything visible inside it
+  // Nothing in the middle of the table (the card piles, the negotiation timer) may ever cover a player:
+  // names and gold above all. Each middle element is shrunk a little and nudged up or down until every
+  // seat is clear, and as a last resort the seats themselves get smaller.
+  function fitMiddle() {
+    const L = App.ui.layout, tb = $('#table'); if (!L || !tb) return;
+    const { pos, scale } = L; const H = tb.clientHeight;
     const extents = (el, s) => { const R = el.getBoundingClientRect(), mx = (R.left + R.right) / 2, my = (R.top + R.bottom) / 2; let l = 0, r = 0, t = 0, b = 0;
       for (const ch of [el, ...el.querySelectorAll('*')]) { const q = ch.getBoundingClientRect(); if (!q.width || !q.height) continue; l = Math.min(l, (q.left - mx) / s); r = Math.max(r, (q.right - mx) / s); t = Math.min(t, (q.top - my) / s); b = Math.max(b, (q.bottom - my) / s); }
       return { l, r, t, b }; };
-    const cur = new DOMMatrix(getComputedStyle(ce).transform).a || 1;
-    const C = extents(ce, cur);
-    const cx = ce.offsetLeft, cy = ce.offsetTop;
-    const seats = Object.keys(pos).map((id) => { const el = App.ui.seatEls[id]; if (!el) return null; const sc = new DOMMatrix(getComputedStyle(el).transform).a || scale; return { el, p: pos[id], e: extents(el, sc) }; }).filter(Boolean);
-    const clear = (s, dy, k) => { const l = cx + C.l * s, r = cx + C.r * s, t = cy + dy + C.t * s, b = cy + dy + C.b * s;
-      if (t < 0 || b > H) return false; const ss = scale * k;
-      return seats.every(({ p, e }) => p.x + e.r * ss + 3 <= l || p.x + e.l * ss - 3 >= r || p.y + e.b * ss + 3 <= t || p.y + e.t * ss - 3 >= b); };
-    const dys = [0]; for (let d = 4; d <= H / 2; d += 4) dys.push(d, -d);
-    let best = null;
-    outer: for (const k of [1, 0.9, 0.8, 0.7, 0.6]) for (let s = 1; s >= 0.55; s = Math.round((s - 0.05) * 100) / 100) for (const dy of dys) if (clear(s, dy, k)) { best = { s, dy, k }; break outer; }
-    if (!best) best = { s: 0.55, dy: 0, k: 0.6 };
-    if (best.k !== 1) for (const { el } of seats) el.style.setProperty('--s', (scale * best.k).toFixed(3));
-    const tr = best.s === 1 && best.dy === 0 ? '' : `translate(-50%, calc(-50% + ${best.dy}px)) scale(${best.s})`;
-    if (ce.style.transform !== tr) ce.style.transform = tr;
-    void T;
-  }
-
-  // Size the big title so its widest line ("One Crown" plus the crown) fits the screen exactly.
-  function fitWordmark() {
-    for (const h of $$('.wordmark')) {
-      h.style.fontSize = ''; const max = parseFloat(getComputedStyle(h).fontSize) || 80;
-      const avail = h.clientWidth; let wide = 0;
-      for (const line of h.children) wide = Math.max(wide, line.scrollWidth);
-      if (avail && wide) h.style.fontSize = Math.min(max, Math.floor(max * avail / wide * 0.98)) + 'px';
+    const seats = Object.keys(pos).map((id) => { const el = App.ui.seatEls[id]; if (!el) return null; el.style.setProperty('--s', scale); return { el, p: pos[id], e: extents(el, scale) }; }).filter(Boolean);
+    let seatK = 1;
+    for (const ce of ['#center', '#nego'].map((q) => $(q)).filter((x) => x && x.offsetWidth && !x.classList.contains('hidden'))) {
+      const cur = new DOMMatrix(getComputedStyle(ce).transform).a || 1;
+      const C = extents(ce, cur); const cx = ce.offsetLeft, cy = ce.offsetTop;
+      const clear = (s, dy, k) => { const l = cx + C.l * s, r = cx + C.r * s, t = cy + dy + C.t * s, b = cy + dy + C.b * s;
+        if (t < 0 || b > H) return false; const ss = scale * k;
+        return seats.every(({ p, e }) => p.x + e.r * ss + 4 <= l || p.x + e.l * ss - 4 >= r || p.y + e.b * ss + 4 <= t || p.y + e.t * ss - 4 >= b); };
+      const dys = [0]; for (let d = 4; d <= H / 2; d += 4) dys.push(d, -d);
+      let best = null;
+      outer: for (const k of [1, 0.9, 0.8, 0.7, 0.6].filter((x) => x <= seatK)) for (let s = 1; s >= 0.5; s = Math.round((s - 0.05) * 100) / 100) for (const dy of dys) if (clear(s, dy, k)) { best = { s, dy, k }; break outer; }
+      if (!best) best = { s: 0.5, dy: 0, k: 0.6 };
+      seatK = Math.min(seatK, best.k);
+      const tr = best.s === 1 && best.dy === 0 ? '' : `translate(-50%, calc(-50% + ${best.dy}px)) scale(${best.s})`;
+      if (ce.style.transform !== tr) ce.style.transform = tr;
     }
+    if (seatK !== 1) for (const { el } of seats) el.style.setProperty('--s', (scale * seatK).toFixed(3));
   }
-  addEventListener('resize', () => requestAnimationFrame(fitWordmark));
-  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => fitWordmark());
-  { let q = 0; new MutationObserver(() => { if (q) return; q = requestAnimationFrame(() => { q = 0; if (document.querySelector('.wordmark:not([data-fit])')) { fitWordmark(); $$('.wordmark').forEach((h) => h.dataset.fit = '1'); } }); }).observe(document.getElementById('app') || document.body, { childList: true, subtree: true }); }
 
   function setGold(el, id, val, small) {
     const prev = App.ui.gold[id];
@@ -764,6 +766,8 @@
     slot.setAttribute('aria-label', key ? `Last card played: ${CARDS[key].name}. Tap to read it.` : 'No card played yet');
     if (!slot.onclick) { slot.onclick = () => openLastCard(); slot.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openLastCard(); } }; }
     if (isN) $('#negoLbl').textContent = `Negotiate out loud · ${(p.skips || []).length}/${v.players.length} ready`;
+    // draw the countdown now (the ticking timer updates it), so the middle is measured at its real size
+    if (isN && !$('#negoClock').textContent) { const s = Math.ceil(Math.max(0, p.deadline - now()) / 1000); $('#negoClock').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; }
   }
 
   // ------------------------------------------------------------------ spectators
