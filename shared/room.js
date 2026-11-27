@@ -86,6 +86,7 @@
     start() {
       if (this.game) return { ok: false, error: 'Already started' };
       if (this.members.length < 4) return { ok: false, error: 'Need at least 4 players' };
+      this.games = (this.games || 0) + 1;
       this.game = new OKOC.Game(this.members.map((m) => ({ id: m.id, name: m.name, bot: m.bot })), { negotiationSecs: this.settings.negotiationSecs, timeScale: this.timeScale });
       for (const m of this.members) this.game.P(m.id).connected = m.connected;
       this.game.start();
@@ -169,7 +170,7 @@
       };
     }
     viewFor(id) {
-      const v = { lobby: this.lobbyView(id), now: Date.now() };
+      const v = { lobby: this.lobbyView(id), now: Date.now(), gameNo: this.games || 0 };
       if (this.game) v.game = this.game.view(id);
       return v;
     }

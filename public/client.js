@@ -158,6 +158,16 @@
     return r;
   }
 
+  // ------------------------------------------------------------------ anonymous stats (GoatCounter: no cookies, no personal data)
+  // Only on the online site; the solo file has no tracking. Each event counts once per visitor per game.
+  const tracked = new Set();
+  function track(name, title, once) {
+    try {
+      if (once) { if (tracked.has(once)) return; tracked.add(once); }
+      if (window.goatcounter && window.goatcounter.count) window.goatcounter.count({ path: name, title: title || name, event: true });
+    } catch (e) { /* stats must never break the game */ }
+  }
+
   // ------------------------------------------------------------------ state routing
   App.onState = function (v) {
     App.offset = (v.now || Date.now()) - Date.now();
@@ -165,7 +175,10 @@
     if (v.game) {
       const first = App.screen !== 'game' || !App.v;
       App.v = v.game;
-      if (first) { App.lastSeq = Math.max(0, ...v.game.events.map((e) => e.seq)); if (!App.v.round) App.lastSeq = 0; App.go('game'); }
+      if (first) { App.lastSeq = Math.max(0, ...v.game.events.map((e) => e.seq)); if (!App.v.round) App.lastSeq = 0; App.go('game');
+        track(App.mode === 'solo' ? 'played-solo' : 'played-online', App.mode === 'solo' ? 'Played a game against bots' : 'Played a game with friends', 'start:' + (v.lobby.code || 'solo') + ':' + (v.gameNo || 0));
+      }
+      if (v.game.over) track('finished-game', 'Finished a game', 'over:' + (v.lobby.code || 'solo') + ':' + (v.gameNo || 0));
       renderGame();
     } else {
       App.v = null;
@@ -211,7 +224,7 @@
           <button class="btn ${ONLINE ? 'ghost' : ''} wide" id="solo">Play against bots</button>
           <button class="btn ghost small" id="rulesBtn" style="justify-self:center;box-shadow:none;text-decoration:underline">New here? Learn to play</button>
         </div>
-        <p class="foot">Unofficial fan adaptation of <a href="https://onecrown.store" target="_blank" rel="noopener">One King One Crown</a> by Yancey International. Adapted for digital play. Free and non-commercial, shared under <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener">CC BY-NC-SA 4.0</a>.</p>
+        <p class="foot">Unofficial fan adaptation of <a href="https://onecrown.store" target="_blank" rel="noopener">One King One Crown</a> by Yancey International. Adapted for digital play. Free and non-commercial, with anonymous visit counts (no cookies). Shared under <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener">CC BY-NC-SA 4.0</a>.</p>
       </main>`;
     startBlinking();
     const getName = () => {
