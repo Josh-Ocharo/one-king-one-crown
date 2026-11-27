@@ -1,0 +1,20 @@
+{
+  "name": "one-king-one-crown-online",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Fan-made online adaptation of One King One Crown (CC BY-NC-SA 4.0). Non-commercial.",
+  "license": "CC-BY-NC-SA-4.0",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "build:solo": "node tools/build-solo.js"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "qrcode": "^1.5.4",
+    "socket.io": "^4.8.1"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

@@ -1,0 +1,14 @@
+# Render Blueprint: one free Node web service.
+services:
+  - type: web
+    name: one-king-one-crown
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: npm ci --omit=dev
+    startCommand: node server.js
+    healthCheckPath: /healthz
+    autoDeployTrigger: commit
+    envVars:
+      - key: NODE_ENV
+        value: production
