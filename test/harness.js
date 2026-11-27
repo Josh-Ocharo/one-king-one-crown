@@ -28,9 +28,10 @@ function drive(g, gen, { answer = () => undefined, dice = [], interrupt = false,
     let v;
     if (p.kind === 'roll') {
       const d = dice.length ? dice.shift() : 3;
-      Math.random = () => (d - 1) / 6 + 0.001;
+      // the game rolls with its own seeded generator: load the die for this one roll
+      const own = g._rng; Math.random = g._rng = () => (d - 1) / 6 + 0.001;
       const r = g.act(pid, { type: 'answer', promptId: p.id, value: 'roll' });
-      Math.random = realRandom;
+      Math.random = realRandom; g._rng = own;
       if (!r.ok) throw new Error('roll rejected: ' + r.error);
       continue;
     }

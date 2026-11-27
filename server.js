@@ -2,6 +2,8 @@
 // Unofficial fan adaptation of One King One Crown by Yancey International (onecrown.store).
 // Non-commercial. Game content used under CC BY-NC-SA 4.0; this adaptation is shared under the same licence.
 const path = require('path');
+const crypto = require('crypto');
+const zlib = require('zlib');
 const os = require('os');
 const http = require('http');
 const express = require('express');
@@ -16,7 +18,32 @@ const app = express();
 app.disable('x-powered-by');
 const server = http.createServer(app);
 // Small messages only; same-site browsers only when we know our public address.
-const io = new Server(server, { maxHttpBufferSize: 16 * 1024, pingTimeout: 30000, cors: { origin: PUBLIC_URL || '*' } });
+const io = new Server(server, { maxHttpBufferSize: 64 * 1024, pingTimeout: 30000, cors: { origin: PUBLIC_URL || '*' } });
+
+// ---------------------------------------------------------------- surviving restarts
+// Games live in memory, so a restart (every deploy, or Render moving the service) would end them.
+// Every few seconds each player's phone is given a sealed snapshot of their table: encrypted and
+// signed with a server secret, so nobody can read the deck order or forge one. If the server restarts,
+// the first phone to reconnect hands it back and the table is rebuilt by replaying the game exactly.
+const INSTANCE = crypto.randomBytes(8).toString('hex'); // this server process
+const SECRET = process.env.ROOM_SECRET
+  || (process.env.RENDER_SERVICE_ID ? 'svc:' + process.env.RENDER_SERVICE_ID + ':' + (process.env.RENDER_GIT_REPO_SLUG || '') : crypto.randomBytes(32).toString('hex'));
+if (!process.env.ROOM_SECRET && process.env.RENDER) console.log('  ⚠  ROOM_SECRET is not set: snapshots use a weaker key. Add it in Render → Environment.');
+const KEY = crypto.createHash('sha256').update('okoc-snapshot:' + SECRET).digest();
+const SNAP = { everyMs: 8000, maxAgeMs: 30 * 60 * 1000, maxBytes: 60 * 1024, maxJournal: 40000, absentMs: 25000 };
+function seal(obj) {
+  const iv = crypto.randomBytes(12), c = crypto.createCipheriv('aes-256-gcm', KEY, iv);
+  const body = Buffer.concat([c.update(zlib.deflateRawSync(Buffer.from(JSON.stringify(obj)))), c.final()]);
+  return Buffer.concat([iv, c.getAuthTag(), body]).toString('base64url');
+}
+function unseal(str) {
+  try {
+    const b = Buffer.from(String(str), 'base64url'); if (b.length < 29) return null;
+    const d = crypto.createDecipheriv('aes-256-gcm', KEY, b.subarray(0, 12)); d.setAuthTag(b.subarray(12, 28));
+    const raw = zlib.inflateRawSync(Buffer.concat([d.update(b.subarray(28)), d.final()]), { maxOutputLength: 4 * 1024 * 1024 });
+    return JSON.parse(raw.toString());
+  } catch (e) { return null; }
+}
 
 // ---------------------------------------------------------------- anti-spam
 // Limits are per IP address. On Render, Cloudflare sits in front and sets True-Client-IP, which a
@@ -106,6 +133,7 @@ function roomSockets(code) {
   return out;
 }
 function broadcast(room) {
+  room._snapDirty = true;
   const views = new Map();
   for (const s of roomSockets(room.code)) {
     const pid = s.data.pid;
@@ -114,6 +142,21 @@ function broadcast(room) {
   }
 }
 function getRoom(code) { return rooms.get(String(code || '').toUpperCase()); }
+const knownToken = (room, token) => typeof token === 'string' && !!token && (room.members.some((m) => m.token === token && !m.standIn) || room.spectators.some((s) => s.token === token));
+function makeRoom(code, snap) {
+  // Coalesce: one action can change the room several times in a tick; send one update.
+  const opts = { onChange: (r) => { if (r._bq) return; r._bq = true; setImmediate(() => { r._bq = false; broadcast(r); }); } };
+  return snap ? Room.restore(snap, opts) : new Room(code, opts);
+}
+function sendSnapshot(room, extra) {
+  const socks = roomSockets(room.code); if (!socks.length) return;
+  if (room.game && room.game.over) { room._snapDirty = false; return; } // a finished game doesn't need saving
+  let blob; try { blob = seal(Object.assign(room.snapshot(), { inst: INSTANCE })); } catch (e) { console.error('[snapshot]', e); return; }
+  if (blob.length > SNAP.maxBytes) return; // a very long game; it simply won't survive a restart
+  room._snapDirty = false;
+  for (const s of socks) s.emit('snap', Object.assign({ code: room.code, blob }, extra || {}));
+}
+setInterval(() => { for (const room of rooms.values()) if (room._snapDirty) sendSnapshot(room); }, SNAP.everyMs).unref();
 
 io.use((socket, next) => {
   const ip = ipOf(socket.handshake.headers, socket.handshake.address); socket.data.ip = ip;
@@ -147,8 +190,7 @@ io.on('connection', (socket) => {
     if (roomsOf(ip) >= LIMITS.roomsPerIp) return reply(cb, { ok: false, error: 'Your network already has several tables open. Close one first.' });
     const code = makeCode();
     roomOwner.set(code, ip);
-    // Coalesce: one action can change the room several times in a tick; send one update.
-    const room = new Room(code, { onChange: (r) => { if (r._bq) return; r._bq = true; setImmediate(() => { r._bq = false; broadcast(r); }); } });
+    const room = makeRoom(code);
     rooms.set(code, room);
     joinRoom(socket, room, name, token, cb);
   });
@@ -157,7 +199,44 @@ io.on('connection', (socket) => {
     const room = getRoom(code);
     if (room && socket.data.room && socket.data.room !== room.code) leaveCurrent();
     if (!room) return reply(cb, { ok: false, error: 'Room not found' });
+    // a finished game is only for the people who played or watched it (to see the results or start a rematch)
+    if (room.game && room.game.over && !knownToken(room, token)) return reply(cb, { ok: false, error: 'That game has ended' });
     joinRoom(socket, room, name, token, cb);
+  });
+  // Before showing a Join screen: is this table still open? (counts as a join attempt, so codes can't be scanned)
+  socket.on('peek', ({ code, token } = {}, cb) => {
+    if (overLimit('join', ip, LIMITS.joinPerMin)) return reply(cb, { ok: false, error: 'Too many tries. Wait a minute.' });
+    const room = getRoom(code);
+    if (!room) return reply(cb, { ok: true, open: false, error: 'Room not found' });
+    if (room.game && room.game.over && !knownToken(room, token)) return reply(cb, { ok: true, open: false, error: 'That game has ended' });
+    reply(cb, { ok: true, open: true, started: !!room.game });
+  });
+  // After a restart: rebuild a table from a snapshot a player was holding. Only tables from a previous
+  // server process, and only recent ones: a table this server closed itself stays closed.
+  socket.on('restore', ({ blob } = {}, cb) => {
+    if (overLimit('join', ip, LIMITS.joinPerMin)) return reply(cb, { ok: false, error: 'Too many tries. Wait a minute.' });
+    if (typeof blob !== 'string' || blob.length > SNAP.maxBytes) return reply(cb, { ok: false, error: 'Can’t restore that game' });
+    const snap = unseal(blob);
+    if (!snap || typeof snap.code !== 'string' || !/^[A-Z]{4}$/.test(snap.code)) return reply(cb, { ok: false, error: 'Can’t restore that game' });
+    if (rooms.has(snap.code)) return reply(cb, { ok: true, code: snap.code }); // someone at the table got there first
+    if (snap.inst === INSTANCE || !(Date.now() - snap.at < SNAP.maxAgeMs)) return reply(cb, { ok: false, error: 'That game has ended' });
+    if (snap.game && (!Array.isArray(snap.game.journal) || snap.game.journal.length > SNAP.maxJournal)) return reply(cb, { ok: false, error: 'Can’t restore that game' });
+    if (rooms.size >= LIMITS.roomsTotal) return reply(cb, { ok: false, error: 'The server is full right now. Try again soon.' });
+    const room = makeRoom(snap.code, snap);
+    if (room && room.game && room.game.over) return reply(cb, { ok: false, error: 'That game has ended' }); // nothing to bring back
+    if (!room) { console.error('[restore] replay did not match for', snap.code); return reply(cb, { ok: false, error: 'Sorry, that game couldn’t be brought back after the server restarted' }); }
+    rooms.set(room.code, room); roomOwner.set(room.code, ip);
+    console.log(`[restore] table ${room.code} is back${room.game ? ` (round ${room.game.round}, ${room.game.journal.length} steps)` : ''}`);
+    // anyone who doesn't come back soon is treated as a dropped connection (bots cover them as usual)
+    setTimeout(() => {
+      if (rooms.get(room.code) !== room) return;
+      const here = new Set(roomSockets(room.code).map((s) => s.data.pid));
+      for (const m of room.members) if (!m.bot && !here.has(m.id) && m.connected) room.disconnect(m.id);
+      for (const s of room.spectators) if (!here.has(s.id) && s.connected) room.disconnect(s.id);
+      scheduleCleanup(room);
+    }, SNAP.absentMs).unref();
+    room.changed();
+    reply(cb, { ok: true, code: room.code });
   });
   function joinRoom(socket, room, name, token, cb) {
     const m = room.join(cleanName(name) || 'Noble', typeof token === 'string' ? token.slice(0, 64) : undefined);
@@ -210,6 +289,26 @@ function scheduleCleanup(room) {
   }, (room.game ? 10 : 2) * 60 * 1000);
   if (room._gc.unref) room._gc.unref();
 }
+
+// Render's free plan puts the server to sleep after 15 quiet minutes, and the next visitor then waits
+// up to a minute. A visit to our own public address every 10 minutes keeps it awake. One always-on free
+// service fits inside Render's free monthly hours. Set KEEP_AWAKE=0 to let it sleep.
+if (PUBLIC_URL && process.env.RENDER && process.env.KEEP_AWAKE !== '0' && typeof fetch === 'function') {
+  setInterval(() => { fetch(PUBLIC_URL + '/healthz', { headers: { 'user-agent': 'okoc-keepawake' } }).catch(() => {}); }, 10 * 60 * 1000).unref();
+}
+
+// Render stops the old server with SIGTERM when it deploys or moves it. Tell everyone, hand them a
+// fresh snapshot, then close so phones reconnect to the new server straight away.
+let stopping = false;
+function shutdown(sig) {
+  if (stopping) return; stopping = true;
+  console.log(`  ${sig}: saving ${rooms.size} table(s) to players and stopping…`);
+  for (const room of rooms.values()) { try { sendSnapshot(room, { restarting: true }); } catch (e) {} }
+  setTimeout(() => { io.close(); server.close(); }, 1200);
+  setTimeout(() => process.exit(0), 2500).unref();
+}
+process.on('SIGTERM', () => shutdown('SIGTERM'));
+process.on('SIGINT', () => shutdown('SIGINT'));
 
 // Never let one bad message take the whole table down.
 process.on('uncaughtException', (e) => console.error('[error]', e && e.stack || e));

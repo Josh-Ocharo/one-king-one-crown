@@ -197,28 +197,86 @@
     constructor() {
       this.s = window.io({ transports: ['websocket', 'polling'] });
       this.s.on('state', (v) => App.onState(v));
-      this.s.on('connect', () => { const sess = store.get('session'); if (sess && App.screen !== 'home') this.rejoin(sess); });
+      // a sealed copy of the table, kept in case the server restarts (only the server can open it)
+      this.s.on('snap', (x) => { if (!x || !x.code || !x.blob) return; store.set('snap', { code: x.code, blob: x.blob });
+        if (x.restarting) { this.restarting = true; const p = pill(); p.textContent = 'The server is updating. Your game will carry on in a moment.'; p.className = 'on'; } });
+      this.s.on('connect', () => { const sess = store.get('session'); if (sess && App.screen !== 'home' && !this._rj) this.rejoin(sess); });
       // A clear, lasting notice while the connection is down (a dropped signal, or a free server waking up).
       let t1, t2; const pill = () => $('#conn') || document.body.appendChild(Object.assign(document.createElement('div'), { id: 'conn', role: 'status' }));
       const down = () => { clearTimeout(t1); clearTimeout(t2);
-        t1 = setTimeout(() => { const p = pill(); p.textContent = 'Reconnecting…'; p.className = 'on'; }, 1500);
+        t1 = setTimeout(() => { const p = pill(); p.textContent = this.restarting ? 'The server is updating. Your game will carry on in a moment.' : 'Reconnecting…'; p.className = 'on'; }, this.restarting ? 0 : 1500);
         t2 = setTimeout(() => { pill().textContent = 'Still reconnecting. If nobody has played for a while, the server can take up to a minute to wake up.'; }, 9000); };
       this.s.on('disconnect', down); this.s.on('connect_error', () => { if (!t1) down(); });
-      this.s.on('connect', () => { clearTimeout(t1); clearTimeout(t2); t1 = t2 = null; const p = $('#conn'); if (p && p.className === 'on') { p.className = ''; toast('Reconnected'); } });
+      this.s.on('connect', () => { this.everConnected = true; clearTimeout(t1); clearTimeout(t2); t1 = t2 = null; this.restarting = false; const p = $('#conn'); if (p && p.className === 'on') { p.className = ''; toast('Reconnected'); } });
     }
-    call(ev, p) { return new Promise((res) => { const t = setTimeout(() => res({ ok: false, error: 'The server didn’t respond. It may be waking up, so try again in a moment.' }), 8000); this.s.emit(ev, p, (r) => { clearTimeout(t); res(r || { ok: true }); }); }); }
-    async rejoin(sess) { const r = await this.call('join', { code: sess.code, token: sess.token, name: store.get('name', '') }); if (!r.ok) { store.del('session'); App.go('home'); toast(r.error); } return r; }
+    // Wait for the connection (a free server that's been asleep can take up to a minute to wake).
+    ready(ms = 90000) {
+      if (this.s.connected) return Promise.resolve(true);
+      return new Promise((res) => {
+        const p = () => $('#conn') || document.body.appendChild(Object.assign(document.createElement('div'), { id: 'conn', role: 'status' }));
+        const w = setTimeout(() => { const el = p(); el.textContent = this.everConnected ? 'Reconnecting…' : 'Waking the server… The first visit after a quiet spell can take up to a minute.'; el.className = 'on'; }, 1200);
+        const done = (ok) => { clearTimeout(w); clearTimeout(t); this.s.off('connect', on); const el = $('#conn'); if (el && !this.restarting && this.s.connected) el.className = ''; res(ok); };
+        const on = () => done(true); const t = setTimeout(() => done(false), ms);
+        this.s.on('connect', on);
+      });
+    }
+    async call(ev, p) {
+      if (!(await this.ready())) return { ok: false, error: 'Can’t reach the server. Check your signal and try again.' };
+      const r = await new Promise((res) => { const t = setTimeout(() => res({ ok: false, error: 'The server didn’t respond. Try again in a moment.' }), 10000); this.s.emit(ev, p, (x) => { clearTimeout(t); res(x || { ok: true }); }); });
+      // the server says we're not at a table any more: try to sit back down once, otherwise go home
+      if (r && !r.ok && r.error === 'No room' && !['join', 'restore', 'create', 'peek', 'leave'].includes(ev)) { this.lost(); return { ok: false, quiet: true }; }
+      return r;
+    }
+    lost() {
+      if (this._lost) return; this._lost = true;
+      const sess = store.get('session');
+      const home = (msg) => { store.del('session'); store.del('snap'); history.replaceState(null, '', location.pathname); if (App.screen !== 'home') App.go('home'); if (msg) toast(msg); };
+      (sess ? this.rejoin(sess) : Promise.resolve({ ok: false })).then((x) => { if (!x.ok && App.screen !== 'home') home(sess ? null : 'You’ve left that game.'); }).finally(() => { this._lost = false; });
+    }
+    rejoin(sess) { if (this._rj) return this._rj; this._rj = this._rejoin(sess).finally(() => { this._rj = null; }); return this._rj; }
+    async _rejoin(sess) {
+      const join = () => this.call('join', { code: sess.code, token: sess.token, name: store.get('name', '') });
+      let r = await join();
+      // the table is gone because the server restarted: hand back our sealed copy and join again
+      const snap = store.get('snap');
+      if (!r.ok && r.error === 'Room not found' && snap && snap.code === sess.code) {
+        const rr = await this.call('restore', { blob: snap.blob });
+        if (rr.ok) r = await join(); else r = rr;
+      }
+      if (!r.ok) {
+        store.del('session'); store.del('snap'); history.replaceState(null, '', location.pathname); App.go('home');
+        toast(r.error === 'Room not found' || r.error === 'That game has ended' ? 'That game has ended.' : r.error);
+      }
+      return r;
+    }
     act(a) { return this.call('act', a); }
   }
   class SoloNet {
-    constructor(name, bots) {
-      this.room = new window.OKOCRoom.Room('SOLO', { onChange: () => this.push() });
-      this.room.settings.negotiationSecs = 45;
+    constructor(name, bots, saved, guided) {
+      this.pending = false;
+      this.guided = !!(saved ? saved.guided : guided);
+      // with the guide on, bots take their time and you get longer to decide, so there's time to read
+      const opts = Object.assign({ onChange: () => this.push() }, this.guided ? { botDelay: [1800, 3400], timeScale: 1.6 } : {});
+      if (saved) { // carry on a game the phone closed (it's rebuilt by replaying it exactly)
+        this.room = window.OKOCRoom.Room.restore(saved.snap, opts);
+        this.me = saved.me; return;
+      }
+      this.room = new window.OKOCRoom.Room('SOLO', opts);
+      this.room.settings.negotiationSecs = this.guided ? 90 : 45;
       this.me = this.room.join(name).id;
       for (let i = 0; i < bots; i++) this.room.addBot();
-      this.pending = false;
     }
-    push() { if (this.pending) return; this.pending = true; setTimeout(() => { this.pending = false; App.onState(this.room.viewFor(this.me)); }, 0); }
+    static resume(saved) { try { const n = new SoloNet(null, 0, saved); return n.room && n.room.game && n.room.game.P(n.me) ? n : null; } catch (e) { return null; } }
+    push() { if (this.pending) return; this.pending = true; setTimeout(() => { this.pending = false; App.onState(this.room.viewFor(this.me)); }, 0); this.save(); }
+    // Keep the game on this phone so it survives the page closing (switching apps, a flat battery, the Tube).
+    save() {
+      if (this._saveT) return;
+      this._saveT = setTimeout(() => {
+        this._saveT = null; const g = this.room.game;
+        if (g && !g.over && App.net === this) store.set('solo', { v: 1, me: this.me, at: Date.now(), round: g.round, guided: this.guided, snap: this.room.snapshot() });
+        else if (!g || g.over) store.del('solo');
+      }, 1500);
+    }
     call(ev, p) {
       const r = this.room;
       switch (ev) {
@@ -229,7 +287,7 @@
         case 'rematch': r.restart(); return Promise.resolve(r.start());
         case 'endGame': r.endGame('host-ended'); return Promise.resolve({ ok: true });
         case 'act': return Promise.resolve(r.act(this.me, p));
-        case 'leave': r.stopTimers(); return Promise.resolve({ ok: true });
+        case 'leave': r.stopTimers(); clearTimeout(this._saveT); this._saveT = null; store.del('solo'); return Promise.resolve({ ok: true });
       }
       return Promise.resolve({ ok: false });
     }
@@ -263,6 +321,7 @@
       if (first) { App.lastSeq = Math.max(0, ...v.game.events.map((e) => e.seq)); if (!App.v.round) App.lastSeq = 0; App.go('game');
         track(App.mode === 'solo' ? 'played-solo' : 'played-online', App.mode === 'solo' ? 'Played a game against bots' : 'Played a game with friends', 'start:' + (v.lobby.code || 'solo') + ':' + (v.gameNo || 0));
       }
+      if (v.game.over) store.del('snap');
       if (v.game.over) track('finished-game', 'Finished a game', 'over:' + (v.lobby.code || 'solo') + ':' + (v.gameNo || 0));
       renderGame();
     } else {
@@ -274,6 +333,7 @@
 
   App.go = function (screen) {
     App.screen = screen;
+    if (screen !== 'game') Coach.hide();
     closeSheet(true); $('#fx').innerHTML = ''; $('.end') && $('.end').remove();
     if (screen === 'home') renderHome();
     if (screen === 'lobby') renderLobby();
@@ -282,6 +342,7 @@
 
   // ------------------------------------------------------------------ toasts
   function toast(msg, ms = 2600) {
+    if (!msg || [...$$('#toasts .toast')].some((t) => t.textContent === msg)) return; // never stack the same message
     const el = document.createElement('div'); el.className = 'toast'; el.textContent = msg;
     $('#toasts').appendChild(el); setTimeout(() => el.remove(), ms);
   }
@@ -292,7 +353,10 @@
     const params = new URLSearchParams(location.search);
     const roomQ = (params.get('room') || '').toUpperCase();
     let bots = store.get('bots', 4);
+    let botLevel = store.get('botLevel', 'normal'); if (!BOT_LEVEL_NAMES[botLevel]) botLevel = 'normal';
+    const guided = store.get('guide', !store.get('guidedDone', false)); // on for a first game, then remembered
     if (ONLINE && roomQ.length === 4) return renderJoin(roomQ, name);
+    const saved = store.get('solo'); const resumable = !!(saved && saved.v === 1 && saved.snap && Date.now() - saved.at < 7 * 86400000);
     $('#app').innerHTML = `
       <main class="home">
         <div class="mast">
@@ -306,7 +370,10 @@
             <div class="row"><input id="code" class="field code-input" maxlength="4" placeholder="CODE" value="${esc(roomQ)}" style="height:52px;border-radius:999px;border:2px solid #000;background:#fbfaf6;font-size:18px;font-weight:900;padding:0 12px;min-width:0"><button class="btn ghost" id="join">Join</button></div>
             <div class="divider">or practise alone</div>` : ''}
           <div class="field"><label>Bots at your table</label><div class="bots-pick" id="bots">${[3, 4, 5, 6, 7].map((n) => `<button data-n="${n}" class="${n === bots ? 'on' : ''}">${n}</button>`).join('')}</div></div>
-          <button class="btn ${ONLINE ? 'ghost' : ''} wide" id="solo">Play against bots</button>
+          <div class="field"><label>How cunning are the bots?</label><div class="bots-pick" id="botLevel">${Object.entries(BOT_LEVEL_NAMES).map(([k, t]) => `<button data-l="${k}" class="${k === botLevel ? 'on' : ''}">${t}</button>`).join('')}</div></div>
+          <label class="rx-toggle guide-toggle"><span><b>Guide me through it</b><br><span class="sub">The King explains each card and phase as you play</span></span><input type="checkbox" id="guide" ${guided ? 'checked' : ''}><i></i></label>
+          ${resumable ? `<button class="btn wide" id="resume">Continue your game against bots</button>` : ''}
+          <button class="btn ${ONLINE || resumable ? 'ghost' : ''} wide" id="solo">${resumable ? 'New game against bots' : 'Play against bots'}</button>
           <button class="btn ghost small" id="rulesBtn" style="justify-self:center;box-shadow:none;text-decoration:underline">New here? Learn to play</button>
           <button class="btn ghost small fx-link" data-fxbtn-text>Sound & vibration</button>
         </div>
@@ -319,7 +386,18 @@
       store.set('name', n); return n;
     };
     $('#bots').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; bots = +b.dataset.n; store.set('bots', bots); $$('#bots button').forEach((x) => x.classList.toggle('on', x === b)); };
-    $('#solo').onclick = () => { App.mode = 'solo'; App.net = new SoloNet(getName(), bots); App.net.call('start').then(() => App.net.push()); };
+    $('#botLevel').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; botLevel = b.dataset.l; store.set('botLevel', botLevel); $$('#botLevel button').forEach((x) => x.classList.toggle('on', x === b)); };
+    $('#guide').onchange = (e) => store.set('guide', e.target.checked);
+    $('#solo').onclick = () => {
+      store.del('solo'); App.mode = 'solo';
+      const g = $('#guide').checked; if (g) Coach.start(); else Coach.stop();
+      App.net = new SoloNet(getName(), bots, null, g); App.net.room.settings.botLevel = botLevel; App.net.call('start').then(() => App.net.push());
+    };
+    if ($('#resume')) $('#resume').onclick = () => {
+      const n = SoloNet.resume(store.get('solo'));
+      if (!n) { store.del('solo'); toast('Sorry, that game couldn’t be picked up again.'); return renderHome(); }
+      App.mode = 'solo'; App.net = n; if (n.guided) Coach.start(); else Coach.stop(); n.room.changed();
+    };
     $('#rulesBtn').onclick = openKingTour;
     if (ONLINE) {
       $('#create').onclick = () => goOnline('create', { name: getName() });
@@ -328,11 +406,16 @@
     }
   }
 
+  const BOT_LEVEL_NAMES = { easy: 'Easy', normal: 'Normal', ruthless: 'Ruthless' };
   async function goOnline(ev, payload) {
     if (!(App.net instanceof OnlineNet)) App.net = App.onlineNet || (App.onlineNet = new OnlineNet());
     App.mode = 'online';
-    const r = await App.net.call(ev, payload);
-    if (!r.ok) { toast(r.error || 'Could not join'); return r; }
+    Coach.stop();
+    if (navigator.onLine === false) { toast('You’re offline. Games with friends need a connection, but you can play against bots.'); return { ok: false }; }
+    if (App._going) return { ok: false }; // one tap is enough while the server wakes up
+    App._going = true; $$('#create, #join, #joinBtn').forEach((b) => b.setAttribute('aria-busy', 'true'));
+    let r; try { r = await App.net.call(ev, payload); } finally { App._going = false; $$('[aria-busy]').forEach((b) => b.removeAttribute('aria-busy')); }
+    if (!r.ok) { toast(r.error === 'Room not found' ? 'There’s no game with that code right now.' : r.error === 'That game has ended' ? 'That game has ended.' : (r.error || 'Could not join')); return r; }
     store.set('session', { code: r.code, token: r.token });
     history.replaceState(null, '', location.pathname + '?room=' + r.code);
     if (r.spectating) toast('A game is in progress. You’re watching, and you’ll be seated in the next game.');
@@ -355,6 +438,12 @@
         <p class="foot">Unofficial fan adaptation of <a href="https://onecrown.store" target="_blank" rel="noopener">One King One Crown</a> by Yancey International · <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener">CC BY-NC-SA 4.0</a></p>
       </main>`;
     startBlinking();
+    // make sure the table is still open before asking for a name
+    const net = App.onlineNet || (App.onlineNet = new OnlineNet());
+    net.call('peek', { code, token: (store.get('session') || {}).token }).then((r) => {
+      if (!$('#joinForm')) return;
+      if (r && r.ok && r.open === false) { history.replaceState(null, '', location.pathname); renderHome(); toast(r.error === 'That game has ended' ? `That game (${code}) has ended.` : `There’s no game with the code ${code} right now.`); }
+    });
     if (!name) setTimeout(() => $('#nm') && $('#nm').focus(), 300);
     $('#joinForm').onsubmit = async (e) => {
       e.preventDefault();
@@ -362,7 +451,7 @@
       store.set('name', n);
       $('#join').disabled = true;
       const r = await goOnline('join', { code, name: n });
-      if (!r.ok) { $('#join').disabled = false; if (/not found|progress/i.test(r.error || '')) { history.replaceState(null, '', location.pathname); } }
+      if (!r.ok) { $('#join').disabled = false; if (/not found|ended/i.test(r.error || '')) { history.replaceState(null, '', location.pathname); renderHome(); } }
     };
     $('#notThis').onclick = () => { history.replaceState(null, '', location.pathname); renderHome(); };
   }
@@ -391,6 +480,7 @@
         </div>
         ${(L.spectators || []).length ? `<p class="watching-line">${EYE}<span>Watching: ${L.spectators.map((s) => esc(s.id === App.me ? 'you' : s.name)).join(', ')}</span></p>` : ''}
         ${L.spectating ? `<div class="actions" style="margin-top:12px"><button class="btn wide" id="sitDown" ${n >= 8 ? 'disabled' : ''}>${n >= 8 ? 'Table is full' : 'Take a seat'}</button></div>` : ''}
+        ${L.members.some((m) => m.bot && !m.standIn) ? (host ? `<div class="settings">Bots <span class="seg" id="botLvl">${Object.entries(BOT_LEVEL_NAMES).map(([k, t]) => `<button data-l="${k}" class="${(L.settings.botLevel || 'normal') === k ? 'on' : ''}">${t}</button>`).join('')}</span></div>` : `<p class="hint" style="text-align:center">Bots: ${BOT_LEVEL_NAMES[L.settings.botLevel || 'normal']}</p>`) : ''}
         ${host ? `<div class="settings">Negotiation time <span class="seg" id="nego">${[30, 60, 90, 120].map((s) => `<button data-s="${s}" class="${L.settings.negotiationSecs === s ? 'on' : ''}">${({ 30: '30s', 60: '1 min', 90: '90s', 120: '2 min' })[s]}</button>`).join('')}</span></div>` : ''}
         <div class="actions">
           ${host ? `<button class="btn wide" id="start" ${n < 4 ? 'disabled' : ''}>${n < 4 ? `Need ${4 - n} more to start` : `Start with ${n} players`}</button>` : `<p class="hint" style="text-align:center">Waiting for the host to start…</p>`}
@@ -407,6 +497,7 @@
     };
     const ab = $('#addBot'); if (ab) ab.onclick = () => App.net.call('addBot');
     $$('[data-kick]').forEach((b) => (b.onclick = () => App.net.call('kick', { id: b.dataset.kick })));
+    const bl = $('#botLvl'); if (bl) bl.onclick = (e) => { const b = e.target.closest('button'); if (b) App.net.call('setting', { key: 'botLevel', value: b.dataset.l }); };
     const ng = $('#nego'); if (ng) ng.onclick = (e) => { const b = e.target.closest('button'); if (b) App.net.call('setting', { key: 'negotiationSecs', value: +b.dataset.s }); };
     const st = $('#start'); if (st) st.onclick = async () => { const r = await App.net.call('start'); if (!r.ok) toast(r.error); };
   }
@@ -518,6 +609,7 @@
     renderActionbar(v);
     aimEyes(v);
     processEvents(v.events);
+    coachState(v);
     renderTicker(v);
     reactToStatuses(v);
     if (v.over && !$('.end') && !App.ui.endPending) { App.ui.endPending = true; setTimeout(showEnd, 2200); }
@@ -1405,6 +1497,65 @@
       case 'gameOver': play(e.winner === App.me ? 'win' : 'crown'); break;
     }
   }
+  // ------------------------------------------------------------------ first-game guide
+  // The King talks a new player through their first game against bots: each phase the first time it
+  // comes up, and every card the first time anyone plays it. One tip at a time; tap "Got it" to move on.
+  const Coach = {
+    on: false, seen: new Set(), q: [], cur: null,
+    start() { this.on = true; this.seen = new Set(); this.q = []; this.cur = null; this.hide(); },
+    stop() { this.on = false; this.q = []; this.cur = null; this.hide(); },
+    say(key, html, card) {
+      if (!this.on || this.seen.has(key)) return; this.seen.add(key);
+      if (card) { this.q = this.q.filter((x) => !x.card); if (this.cur && this.cur.card) this.cur = null; }
+      this.q.push({ html, card }); if (!this.cur) this.next();
+    },
+    next() { this.cur = this.q.shift() || null; if (this.cur) this.show(this.cur.html); else this.hide(); },
+    show(html) {
+      let el = $('#coach');
+      if (!el) {
+        el = document.createElement('div'); el.id = 'coach'; el.className = 'coach'; el.setAttribute('role', 'status'); el.setAttribute('aria-live', 'polite');
+        el.innerHTML = `<div class="coach-fig fig">${figureSVG(true)}</div><div class="coach-body"><p></p><div class="coach-btns"><button class="btn small" data-ok>Got it</button><button class="coach-off" data-off>Turn off tips</button></div></div>`;
+        document.body.appendChild(el);
+        $('[data-ok]', el).onclick = () => this.next();
+        $('[data-off]', el).onclick = () => { this.stop(); store.set('guide', false); const s = App.net && App.net.save && App.net; if (s) { s.guided = false; } toast('Tips are off. You can turn the guide back on from the home screen.'); };
+      }
+      $('p', el).innerHTML = html;
+      // sit just under the game's header so Leave, sound, log and rules stay reachable
+      const hd = $('#phT') && $('#phT').closest('header, .hdr, .top, .bar'); const b = hd ? hd.getBoundingClientRect().bottom : 0;
+      el.style.top = b > 0 && b < innerHeight / 3 ? Math.round(b + 6) + 'px' : '';
+      requestAnimationFrame(() => el.classList.add('on'));
+    },
+    hide() { const el = $('#coach'); if (el) { el.classList.remove('on'); setTimeout(() => { if (!this.cur && el.parentNode) el.remove(); }, 300); } },
+  };
+  const cardLine = (key, option) => { const d = CARDS[key]; if (!d) return ''; const o = option && d.options ? d.options.find((x) => x.id === option) : null; return (o ? `${o.label}: ${o.text}` : d.text || (d.options ? d.options.map((x) => `${x.label}: ${x.text}`).join(' Or ') : '')); };
+  function coachEvent(e) {
+    if (!Coach.on) return;
+    const who = (id) => (id === App.me ? 'You' : esc((P(id) || {}).name || 'Someone'));
+    if (e.type === 'crown' && !e.from) Coach.say('crowned', e.to === App.me
+      ? '<b>You’re the King!</b> You hold crown cards and play up to three a turn. Stay the richest: the moment a noble has more gold than you, they take the crown.'
+      : `<b>${who(e.to)} is the first King.</b> You’re a noble: you hold noble cards and play up to two a turn. Get more gold than the King and the crown is yours.`);
+    else if (e.type === 'crown' && e.from) Coach.say('seized', `<b>The crown changes hands!</b> ${who(e.to)} ${e.to === App.me ? 'have' : 'has'} more gold than the King, so the crown and the crown cards go to them.`);
+    else if (e.type === 'play' && e.key && CARDS[e.key]) Coach.say('card:' + e.key, `<b>${who(e.pid)} ${e.pid === App.me ? 'play' : 'plays'} ${esc(CARDS[e.key].name)}.</b> ${esc(cardLine(e.key, e.option))}`, true);
+    else if (e.type === 'knight') Coach.say('knight', '<b>A card goes face down: a Knight?</b> Nobody can tell if it’s real. A real Knight blocks a betrayal; a bluff does nothing. You can do this too, with any card.');
+    else if (e.type === 'betray') Coach.say('betray', `<b>Betrayal!</b> ${who(e.pid)} ${e.pid === App.me ? 'turn' : 'turns'} on someone. It needs backing from the court, and a real Knight can block it.`);
+    else if (e.type === 'round' && e.round === 2) Coach.say('round2', '<b>Round two.</b> Play now goes the other way round the table, and from now on nobles can call a Betrayal.');
+    else if (e.type === 'round' && e.round === 4) Coach.say('round4', '<b>The final round.</b> No negotiation this time: whoever is King when the last turn ends wins.');
+    else if (e.type === 'gameOver') { Coach.say('over', '<b>That’s the game!</b> Whoever is King at the end wins. Fancy another? Next time you can switch the guide off on the home screen.'); store.set('guidedDone', true); }
+  }
+  function coachState(v) {
+    if (!Coach.on || !v) return;
+    const p = v.prompt; if (!p) return;
+    if (p.kind === 'crownDraw' && p.forMe) Coach.say('crownDraw', '<b>Welcome to court.</b> First, who’s King? Everyone turns over a card. Whoever finds the King card starts with the crown and 1000 gold; everyone else starts on 600. Tap your card to flip it.');
+    if (p.kind === 'turn' && v.turnId === App.me) Coach.say(v.kingId === App.me ? 'turnKing' : 'turnNoble', v.kingId === App.me
+      ? '<b>Your turn, Your Majesty.</b> Tap a crown card to read it, then play it. You can play up to three, then you draw three. Tap <b>End turn</b> when you’re done.'
+      : '<b>Your turn.</b> Tap a card to read it, then play it. You can play up to two, then you draw two. You can also put any card face down as a Knight to guard against betrayals.');
+    if (p.kind === 'negotiation') Coach.say('nego', '<b>Negotiation.</b> Between rounds everyone can talk, swap cards and give gold. With friends this happens out loud. Tap a player to deal, or <b>Ready</b> when you’re done.');
+    if (p.kind === 'support' && p.forMe) Coach.say('support', '<b>Do you back this betrayal?</b> It only succeeds with enough support. Back it if it helps you; decline if it doesn’t.');
+    if (p.kind === 'roll' && p.forMe) Coach.say('roll', '<b>Dice time.</b> Some cards are settled by a roll of the die. Tap to roll.');
+    if (p.kind === 'vote' && p.forMe) Coach.say('vote', '<b>A vote.</b> Pick an option. The most votes wins.');
+    if ((p.kind === 'choosePlayer' || p.kind === 'chooseOption' || p.kind === 'chooseCard') && p.forMe) Coach.say('choose', '<b>Your choice.</b> The card needs you to pick. Read the question at the top of the panel, then choose.');
+  }
+
   function processEvents(events) {
     const fresh = events.filter((e) => e.seq > App.lastSeq);
     if (!fresh.length) return;
@@ -1413,6 +1564,7 @@
     const tooOld = (e) => now() - e.t > 9000;
     for (const e of fresh) {
       if (tooOld(e) && e.type !== 'gameOver') continue;
+      coachEvent(e);
       const at = delay;
       const run = (fn) => setTimeout(fn, at);
       if (['gold', 'betray', 'flip', 'crown', 'bomb', 'banner', 'plague'].includes(e.type)) setTimeout(() => reactTo(e), at + (e.type === 'gold' ? 650 : 150));
@@ -1798,14 +1950,27 @@
 
   // ------------------------------------------------------------------ boot
   window.addEventListener('resize', () => { if (App.v && $('#game')) { const rl = $('#orderRail'); if (rl) rl.dataset.key = ''; renderOrder(App.v); renderSeats(App.v); renderHand(App.v); aimEyes(App.v); } });
+  // Keep the game's files on the phone: opens instantly next time, and solo works offline.
+  if (ONLINE && 'serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+    addEventListener('load', () => { navigator.serviceWorker.register('/sw.js').catch(() => {}); });
+  }
+  // Safari keeps a frozen copy of the page for the Back button. When it brings one back, check with the
+  // server again instead of showing a table we may already have left.
+  addEventListener('pageshow', (e) => {
+    if (!e.persisted || App.mode !== 'online') return;
+    const sess = store.get('session');
+    if (!sess) { history.replaceState(null, '', location.pathname); App.go('home'); return; }
+    if (App.net && App.net.rejoin) App.net.rejoin(sess);
+  });
   function boot() {
     const sess = store.get('session');
     if (ONLINE && sess) {
       App.mode = 'online'; App.net = App.onlineNet = new OnlineNet();
       App.screen = 'connecting';
       App.net.rejoin(sess).then((r) => { if (!r.ok) renderHome(); });
-      $('#app').innerHTML = '<main class="home"><div class="mast"><h1 class="wordmark display"><span>Rejoining</span></h1></div></main>';
-      setTimeout(() => { if (App.screen === 'connecting') { store.del('session'); App.go('home'); } }, 6000);
+      $('#app').innerHTML = '<main class="home"><div class="mast"><h1 class="wordmark display"><span>Rejoining</span></h1><p class="tag">Taking you back to your table…</p><button class="btn ghost" id="giveUp" hidden style="margin-top:22px">Back to the start</button></div></main>';
+      // a sleeping server can take a while; after a bit, offer a way out instead of throwing the seat away
+      setTimeout(() => { const b = $('#giveUp'); if (b && App.screen === 'connecting') { b.hidden = false; b.onclick = () => { store.del('session'); App.go('home'); }; } }, 8000);
     } else App.go('home');
   }
   boot();

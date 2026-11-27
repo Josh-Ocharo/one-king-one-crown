@@ -1,6 +1,6 @@
 # One King One Crown — online
 
-**▶ Play now: [one-king-one-crown-a645.onrender.com](https://one-king-one-crown-a645.onrender.com)** (free; the first load can take up to a minute while the server wakes)
+**▶ Play now: [one-king-one-crown-a645.onrender.com](https://one-king-one-crown-a645.onrender.com)** (free)
 
 A free, unofficial digital version of the card game [One King One Crown](https://onecrown.store) by Yancey International. 4–8 players each use their own phone: one hosts, everyone else joins with a link, QR code or 4-letter room code. You can also play solo against bots.
 
@@ -13,7 +13,10 @@ A free, unofficial digital version of the card game [One King One Crown](https:/
 
 - **The full game:** all noble and King cards, Knights and bluffs, betrayals with support, the crown changing hands mid-turn, and negotiation with gold gifts and one-for-one card swaps. Rules follow the official Game Guide and FAQ.
 - **Real-time multiplayer:** server-authoritative game state over WebSockets. Players can reconnect after dropping out, and bots can fill empty seats.
-- **Solo mode:** play against 3–7 bots, online or with the offline single-file build in `dist/`.
+- **Solo mode:** play against 3–7 bots at three levels (Easy, Normal, Ruthless), online or with the offline single-file build in `dist/`. Ruthless bots pick plays using card values measured over 6,000 simulated games (`tools/card-values.js`).
+- **First-game guide:** the King talks new players through their first game, explaining each phase and every card the first time it's played.
+- **Survives server restarts:** each game's randomness is seeded and every move is journaled, so a game can be replayed exactly. Players' phones hold an encrypted, signed snapshot (AES-256-GCM); after a restart or deploy the first phone back hands it over and the table is rebuilt and checked against a fingerprint before play resumes.
+- **Works offline:** a service worker keeps the game's files on the phone, so it opens instantly and solo games work with no signal. A solo game also survives the page closing and can be continued later.
 - **Made for phones:** works on small portrait and landscape screens, with animations, reactions and a guided tutorial from the King.
 - **Spectators:** anyone arriving mid-game watches the table without ever seeing a hand, and gets seated in the next game. Players can step out to watch while a bot plays their seat.
 - **End-of-game awards:** an optional Game of Thrones-style recap (Kingslayer, The Backstabber, Most Betrayed and more) with a shareable result card.
@@ -25,7 +28,7 @@ A free, unofficial digital version of the card game [One King One Crown](https:/
 - `shared/engine.js` is the rules engine, written with generators so each prompt ("choose a player", "roll", "negotiate") pauses the game until someone answers. It is shared by the server and the offline build.
 - `shared/room.js` handles lobbies, timers and bots. `server.js` runs Express and Socket.IO, and each player only receives their own view of the game.
 - `public/` is the client, written in vanilla JavaScript with no framework, with Web Animations for the motion.
-- **Tests:** 125 rule and flow tests, 8 spectator privacy tests, 2,000 simulated games per run, and room and bot tests (`npm test`). End-to-end browser tests were run with Playwright during development.
+- **Tests:** 125 rule and flow tests, 8 spectator privacy tests, thousands of snapshot-and-replay checks across 36 live games, 2,000 simulated games per run, and room and bot tests (`npm test`). End-to-end browser tests were run with Playwright during development.
 
 ## Run it on your own laptop (same Wi-Fi)
 
@@ -50,7 +53,8 @@ To play alone, open the address and choose **Play against bots**. You can also o
 
 - `shared/engine.js`: the rules and all 41 card effects. The same code runs on the server and in solo mode.
 - `shared/room.js`: lobby, timers and bots.
-- `server.js`: Express + Socket.IO server (rooms, rejoining after a refresh, QR codes).
+- `server.js`: Express + Socket.IO server (rooms, rejoining after a refresh, restoring tables after a restart, QR codes).
+- `public/sw.js`: the service worker that makes the game work offline.
 - `public/`: the phone UI.
 - `tools/build-solo.js`: `npm run build:solo` rebuilds the single-file offline version.
 
@@ -89,7 +93,7 @@ The repo includes `render.yaml`, so Render sets everything up:
 2. On render.com, sign in with GitHub → **New** → **Blueprint** → pick the repo → **Apply**.
 3. Wait for the first build (a few minutes). Your link is shown at the top, e.g. `https://one-king-one-crown.onrender.com`.
 
-Render's free plan sleeps after 15 minutes without players; the first visit after that takes about a minute to wake up. Join links and QR codes use the public address automatically (Render provides it as `RENDER_EXTERNAL_URL`; set `PUBLIC_URL` yourself on any other host).
+Render's free plan sleeps after 15 minutes without visitors, so the server visits its own `/healthz` every 10 minutes to stay awake (one always-on free service fits inside Render's 750 free hours a month; set `KEEP_AWAKE=0` to let it sleep). `ROOM_SECRET` is generated by Render and seals the snapshots that bring games back after a restart. Join links and QR codes use the public address automatically (Render provides it as `RENDER_EXTERNAL_URL`; set `PUBLIC_URL` yourself on any other host).
 
 Spam limits (per network address): 30 connections, 4 open tables, 6 new tables a minute, 40 join attempts a minute, 15 messages a second per connection, 300 page requests a minute. Empty lobbies close after 2 minutes, abandoned games after 10. Tune them in `LIMITS` at the top of `server.js`.
 

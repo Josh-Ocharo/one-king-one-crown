@@ -715,3 +715,17 @@ img, svg, video, canvas { max-width: 100%; }
 .wordmark .row2 { gap: .14em; flex-wrap: nowrap; }
 .mast .crownmark { width: 1.05em; flex: none; margin-bottom: .04em; }
 .wordmark .row2 > span:first-child { flex: none; min-width: auto; }
+.btn[aria-busy="true"] { opacity: .6; pointer-events: none; }
+/* first-game guide: the King, in a speech bubble at the top of the screen */
+.coach { position: fixed; left: 50%; top: calc(max(8px, env(safe-area-inset-top)) + 4px); z-index: 45; width: min(440px, calc(100vw - 20px)); display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px 12px 12px; border-radius: 18px; background: var(--ink); color: var(--card); box-shadow: 0 10px 30px rgba(0,0,0,.28); transform: translate(-50%, -14px); opacity: 0; transition: transform .3s var(--ease), opacity .25s; pointer-events: none; }
+.coach.on { transform: translate(-50%, 0); opacity: 1; pointer-events: auto; }
+.coach-fig { flex: none; width: 44px; height: 48px; padding: 5px 6px 3px; border-radius: 12px; background: var(--card); }
+.coach-fig svg { width: 100%; height: 100%; }
+.coach-body { min-width: 0; flex: 1; }
+.coach-body p { margin: 0; font-size: 14px; line-height: 1.42; }
+.coach-body b { color: #f6d878; }
+.coach-btns { display: flex; align-items: center; gap: 14px; margin-top: 10px; }
+.coach-btns .btn { min-height: 36px; padding: 0 16px; font-size: 14px; background: var(--card); color: var(--ink); }
+.coach-off { font-size: 13px; font-weight: 700; color: #b9b4aa; text-decoration: underline; padding: 6px 0; }
+.guide-toggle { margin: 0; }
+@media (prefers-reduced-motion: reduce) { .coach { transition: opacity .2s; transform: translate(-50%, 0); } }

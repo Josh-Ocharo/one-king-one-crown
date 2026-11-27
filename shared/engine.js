@@ -24,7 +24,12 @@
 
   const T = { turn: 90, choose: 40, support: 12, reaction: 12, roll: 20, vote: 30, reveal: 25, text: 45 };
 
-  const rnd = (n) => Math.floor(Math.random() * n);
+  // Randomness: inside a game's own calls this is that game's seeded generator, so a game can be
+  // replayed exactly from its seed and its journal (used to bring games back after a server restart).
+  // Everywhere else (bots deciding what to do) it's plain Math.random.
+  let RAND = Math.random;
+  function seeded(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+  const rnd = (n) => Math.floor(RAND() * n);
   const d6 = () => 1 + rnd(6);
   const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = rnd(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
   const pick = (a) => a[rnd(a.length)];
@@ -139,10 +144,9 @@
 
   const PARROT_LINES = ['I am a magnificent little bird', 'The King is wise and beautiful', 'Polly wants a cracker and a crown', 'I love paying taxes', 'Long live the King!'];
 
-  let uidCounter = 0;
-  function buildDeck(deck) {
+  function buildDeck(deck, g) {
     const out = [];
-    for (const k in CARDS) if (CARDS[k].deck === deck) for (let i = 0; i < CARDS[k].count; i++) out.push({ uid: 'c' + (++uidCounter) + Math.random().toString(36).slice(2, 6), key: k });
+    for (const k in CARDS) if (CARDS[k].deck === deck) for (let i = 0; i < CARDS[k].count; i++) out.push({ uid: 'c' + (++g._uid) + RAND().toString(36).slice(2, 6), key: k });
     return shuffle(out);
   }
 
@@ -151,13 +155,18 @@
     constructor(players, opts = {}) {
       // players: [{id, name, bot}]
       this.opts = Object.assign({ negotiationSecs: 120, timeScale: 1 }, opts);
+      if (!Number.isInteger(this.opts.seed)) this.opts.seed = Math.floor(Math.random() * 4294967296);
+      this._rng = seeded(this.opts.seed); this._uid = 0;
+      this.initPlayers = players.map((p) => ({ id: p.id, name: p.name, bot: !!p.bot }));
+      this.journal = []; // every call that changes the game, in order: replaying it rebuilds the game exactly
+      const prev = RAND; RAND = this._rng;
       this.players = players.map((p, i) => ({
         id: p.id, name: p.name, bot: !!p.bot, seat: i, gold: START_GOLD,
         hand: [], kingHand: [], knights: [], connected: true,
       }));
       this.byId = {}; for (const p of this.players) this.byId[p.id] = p;
-      this.nobleDeck = buildDeck('noble'); this.nobleDiscard = [];
-      this.kingDeck = buildDeck('king'); this.kingDiscard = [];
+      this.nobleDeck = buildDeck('noble', this); this.nobleDiscard = [];
+      this.kingDeck = buildDeck('king', this); this.kingDiscard = [];
       this.kingId = null; this.round = 0; this.dir = 1; this.phase = 'setup';
       this.turnId = null; this.playsLeft = 0; this.turnNo = 0;
       this.statuses = []; this.log = []; this.events = []; this.seq = 0;
@@ -166,13 +175,42 @@
       this.listeners = [];
       // per-player tallies for the end-of-game awards
       this.stats = {}; for (const p of this.players) this.stats[p.id] = { crownTurns: 0, seized: 0, rebellions: 0, betrayals: 0, betrayWins: 0, stolen: 0, robbed: 0, lostToBetrayal: 0, supported: 0, blocks: 0, bluffsCaught: 0, gifts: 0, peak: START_GOLD, biggestDrop: 0 };
+      RAND = prev;
+    }
+    // Run fn with this game's own randomness, and note the call in the journal.
+    _run(entry, fn) {
+      const prev = RAND; RAND = this._rng;
+      try { const r = fn(); if (entry && (entry.m !== 'timeout' || r)) this.journal.push(entry); return r; } finally { RAND = prev; }
+    }
+    start() { return this._run({ m: 'start' }, () => this._start()); }
+    act(pid, a) { return this._run({ m: 'act', p: pid, a: a == null ? a : JSON.parse(JSON.stringify(a)) }, () => this._act(pid, a)); }
+    timeout(promptId) { return this._run({ m: 'timeout', id: promptId }, () => this._timeout(promptId)); }
+    endEarly(reason) { return this._run({ m: 'end', r: reason }, () => this._endEarly(reason)); }
+    // the room hands a seat to a bot (a player stepped out to watch)
+    setBot(pid, on, note) { return this._run({ m: 'bot', p: pid, on: !!on, t: note || null }, () => { const p = this.P(pid); if (p) { p.bot = !!on; p.connected = true; } if (note) this.say(note, 'dim'); }); }
+    // Rebuild a game from its starting players, options and journal. Returns null if anything doesn't add up.
+    static replay(data) {
+      const g = new Game(data.players, data.opts);
+      for (const e of data.journal || []) {
+        if (e.m === 'start') g.start(); else if (e.m === 'act') g.act(e.p, e.a); else if (e.m === 'timeout') g.timeout(e.id);
+        else if (e.m === 'end') g.endEarly(e.r); else if (e.m === 'bot') g.setBot(e.p, e.on, e.t); else return null;
+      }
+      return g;
+    }
+    // a fingerprint of everything that matters, to check a replay came out the same
+    digest() {
+      const s = JSON.stringify([this.seq, this.promptSeq, this.round, this.phase, this.kingId, this.turnId, this.over, this.winner,
+        this.players.map((p) => [p.id, p.gold, p.hand.map((c) => c.uid), p.kingHand.map((c) => c.uid), p.knights.length]),
+        this.nobleDeck.length, this.kingDeck.length, this.statuses.length, this.prompt && this.prompt.id]);
+      let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+      return (h >>> 0).toString(36) + '.' + s.length;
     }
     st(id) { return this.stats[id] || (this.stats[id] = { crownTurns: 0, seized: 0, rebellions: 0, betrayals: 0, betrayWins: 0, stolen: 0, robbed: 0, lostToBetrayal: 0, supported: 0, blocks: 0, bluffsCaught: 0, gifts: 0, peak: 0, biggestDrop: 0 }); }
     noteGold(id, before) { const p = this.P(id); if (!p) return; const s = this.st(id); s.peak = Math.max(s.peak, p.gold); if (before - p.gold > s.biggestDrop) s.biggestDrop = before - p.gold; }
 
     // ------------------------------------------------ basics
     P(id) { return this.byId[id]; }
-    endEarly(reason) {
+    _endEarly(reason) {
       if (this.over) return;
       this.prompt = null;
       this.phase = 'over';
@@ -294,7 +332,7 @@
     }
 
     // ------------------------------------------------ flow
-    start() {
+    _start() {
       this.stack = [{ gen: this.mainFlow() }];
       this._advance(undefined);
     }
@@ -407,8 +445,8 @@
       return { ok: true };
     }
     botAnswerOffer(o) {
-      const b = this.P(o.to); const pool = b.hand.filter((x) => x.key !== 'royalBomb' || Math.random() < 0.3);
-      this.settleOffer(o, Math.random() < 0.55 && pool.length ? pick(pool).uid : null);
+      const b = this.P(o.to); const pool = b.hand.filter((x) => x.key !== 'royalBomb' || RAND() < 0.3);
+      this.settleOffer(o, RAND() < 0.55 && pool.length ? pick(pool).uid : null);
     }
 
     // Nobody holds fewer than 8 cards (King: crown cards, nobles: noble cards).
@@ -1039,7 +1077,7 @@
       return null;
     }
 
-    timeout(promptId) {
+    _timeout(promptId) {
       const p = this.prompt; if (!p || p.id !== promptId || this.over) return false;
       if (p.kind === 'negotiation') { this._resolvePrompt(); return true; }
       for (const x of p.waiting) if (!(x in p.answers)) this._answer(x, p, this.defaultAnswer(x, p), true);
@@ -1068,7 +1106,7 @@
 
     // ------------------------------------------------ public action API
     // returns {ok, error}
-    act(pid, a) {
+    _act(pid, a) {
       if (this.over) return { ok: false, error: 'Game over' };
       const me = this.P(pid); if (!me || !a) return { ok: false, error: 'Unknown player' };
       const p = this.prompt;
@@ -1262,7 +1300,83 @@
   }
 
   // ---------------------------------------------------------------- bot brain
-  function botAnswer(game, pid, p) {
+  // How much each card (and card option) helps the player who plays it, on average: measured over 6,000
+  // simulated games as the change in (my gold − the richest other player's gold) by the next turn.
+  // Ruthless bots use it to pick their plays. Regenerate with tools/card-values.js after rule changes.
+  const CARD_VALUE = {"divineRight":430,"loyalty:choose":179,"suppressRebellion":97,"meatForMeat":91,"tithe":90,"scapegoat":87,"anchor":84,"snakes":64,"wrath:tax":63,"subsidies":63,"royalParrot":46,"weRideTogether":45,"grudge":44,"blackPlague":34,"beggarsBlessing":32,"peoplesChampion":21,"debtCollector":19,"bendKnee":14,"badBlood":13,"indebted":5,"hindsight":1,"scout":1,"councilMeeting:draw":1,"actors:laugh":1,"kKnight":0,"shiftingTides":0,"kSubRosa":0,"unprotected":0,"knight":0,"kingsEye":0,"subRosa":-1,"isolation:look":-1,"actors:thank":-1,"helpingHand":-2,"isolation:gold":-3,"kHelpingHand":-4,"shadowDeal":-16,"eyeForEye":-27,"icarus":-36,"allies":-48,"madKing":-73,"loyalDog":-74,"councilMeeting:vote":-86,"wrath:sacrifice":-96,"loyalty:pledge":-116,"royalBomb":-127};
+  const cardValue = (key, opt) => { const a = CARD_VALUE[key + ':' + opt], b = CARD_VALUE[key]; return a != null ? a : b != null ? b : 0; };
+  // Bot levels: 'easy' (gentle, random), 'normal' (the original bots), 'ruthless' (plays to win).
+  const BOT_LEVELS = ['easy', 'normal', 'ruthless'];
+
+  function botAnswer(game, pid, p, level) {
+    if (level === 'easy') return botEasy(game, pid, p);
+    if (level === 'ruthless') { const r = botRuthless(game, pid, p); if (r !== undefined) return r; }
+    return botNormal(game, pid, p);
+  }
+  function botEasy(game, pid, p) {
+    const me = game.P(pid);
+    switch (p.kind) {
+      case 'turn': {
+        const king = pid === game.kingId; const hand = king ? me.kingHand : me.hand;
+        const playable = hand.filter((c) => game.canPlay(pid, c));
+        if (!king && me.knights.length === 0 && Math.random() < 0.12 && me.hand.length) return { action: 'knight', uid: pick(me.hand).uid };
+        if (!playable.length || Math.random() < 0.3) return { action: 'end' };
+        const c = pick(playable); const def = CARDS[c.key];
+        return { action: 'play', uid: c.uid, option: def.options ? pick(def.options).id : undefined };
+      }
+      case 'choosePlayer': return pick(p.options);
+      case 'chooseOption': { const en = p.options.filter((o) => !o.disabled); return pick(en.length ? en : p.options).id; }
+      case 'vote': { const opts = p.optionsBy ? p.optionsBy[pid] : p.options; return pick(opts).id; }
+      case 'support': return Math.random() < 0.25 ? 'support' : 'decline';
+    }
+    return botNormal(game, pid, p);
+  }
+  function botRuthless(game, pid, p) {
+    const me = game.P(pid);
+    const gold = (id) => game.P(id).gold;
+    const richest = (ids) => ids.slice().sort((a, b) => gold(b) - gold(a))[0];
+    const poorest = (ids) => ids.slice().sort((a, b) => gold(a) - gold(b))[0];
+    switch (p.kind) {
+      case 'turn': {
+        const king = pid === game.kingId; const hand = king ? me.kingHand : me.hand;
+        const playable = hand.filter((c) => game.canPlay(pid, c));
+        // a noble with no knight guards themselves first, using the card they'd least like to play
+        if (!king && me.knights.length === 0 && me.hand.length > 1 && (p.playsLeft == null || p.playsLeft >= 1) && Math.random() < 0.7) {
+          const kn = me.hand.find((c) => c.key === 'knight') || me.hand.filter((c) => !CARDS[c.key].betrayal).sort((a, b) => cardValue(a.key) - cardValue(b.key))[0];
+          if (kn) return { action: 'knight', uid: kn.uid };
+        }
+        let best = null;
+        for (const c of playable) {
+          const def = CARDS[c.key];
+          const opts = def.options ? def.options.map((o) => o.id) : [undefined];
+          for (const o of opts) { const v = cardValue(c.key, o) + Math.random() * 6; if (!best || v > best.v) best = { c, o, v }; }
+        }
+        // only play what helps (or is harmless and draws/looks at cards); otherwise stop
+        if (!best || best.v < -4) return { action: 'end' };
+        return { action: 'play', uid: best.c.uid, option: best.o };
+      }
+      case 'choosePlayer': {
+        const t = (p.title || '').toLowerCase();
+        // good things go to whoever is least of a threat; bad things to the richest
+        if (/protect|reward|receives|knight|backs|scout|hindsight|nominate|decides|who must agree/.test(t)) return poorest(p.options);
+        return Math.random() < 0.9 ? richest(p.options) : pick(p.options);
+      }
+      case 'vote': {
+        const opts = p.optionsBy ? p.optionsBy[pid] : p.options;
+        if (p.optionsBy) return (Math.random() < 0.9 ? opts.find((o) => o.id === richest(opts.map((x) => x.id))) || pick(opts) : pick(opts)).id;
+        return undefined;
+      }
+      case 'support': {
+        // back a rebellion against a King who is ahead of me; don't help someone richer than me take the crown
+        const b = p.betrayer && game.P(p.betrayer);
+        if (p.target === pid) return 'decline';
+        if (b && gold(p.betrayer) > gold(pid) + 200) return 'decline';
+        return Math.random() < 0.65 ? 'support' : 'decline';
+      }
+    }
+    return undefined;
+  }
+  function botNormal(game, pid, p) {
     const me = game.P(pid);
     const richest = (ids) => ids.slice().sort((a, b) => game.P(b).gold - game.P(a).gold)[0];
     const poorest = (ids) => ids.slice().sort((a, b) => game.P(a).gold - game.P(b).gold)[0];
@@ -1309,10 +1423,10 @@
     return null;
   }
   // a bot may spontaneously betray during interruptible prompts
-  function botSpontaneous(game, pid) {
+  function botSpontaneous(game, pid, level) {
     const me = game.P(pid); if (!me || pid === game.kingId) return null;
     const cards = me.hand.filter((c) => game.canBetray(pid, c));
-    if (!cards.length || Math.random() > 0.25) return null;
+    if (!cards.length || Math.random() > (level === 'easy' ? 0.08 : level === 'ruthless' ? 0.45 : 0.25)) return null;
     const c = pick(cards);
     if (c.key === 'betrayal') {
       const ts = game.otherNobles(pid).filter((x) => game.P(x).gold > 0);
@@ -1323,5 +1437,5 @@
     return { type: 'betray', uid: c.uid };
   }
 
-  return { Game, CARDS, botAnswer, botSpontaneous, MAX_GOLD, START_GOLD, KING_GOLD, ROUND_NAMES, PARROT_LINES };
+  return { Game, CARDS, botAnswer, botSpontaneous, BOT_LEVELS, MAX_GOLD, START_GOLD, KING_GOLD, ROUND_NAMES, PARROT_LINES };
 });

@@ -12,3 +12,6 @@ services:
     envVars:
       - key: NODE_ENV
         value: production
+      # seals the snapshots that bring games back after a restart (Render makes a random one, kept between deploys)
+      - key: ROOM_SECRET
+        generateValue: true

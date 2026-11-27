@@ -661,7 +661,6 @@ input { font: inherit; }
 .order-rail .o small { font-size: 10px; font-weight: 800; opacity: .65; margin-right: 2px; }
 .order-rail .o { padding: 0 10px; }
 .order-rail .sep { width: 10px; }
-.order-rail .o.end { background: transparent; box-shadow: inset 0 0 0 1.5px var(--stone-2); }
 .turn-focus .seat:not(.turn) .fig, #meFig.idle { opacity: .35; transition: opacity .35s var(--ease); }
 .seat .fig, #meFig { transition: opacity .35s var(--ease), transform .3s var(--ease); }
 
@@ -724,6 +723,43 @@ input { font: inherit; }
 .fx-panel .btn { margin-top: 12px; }
 .fx-link { justify-self: center; box-shadow: none !important; text-decoration: underline; font-size: 14px; opacity: .8; }
 @media (prefers-reduced-motion: reduce) { .fx-row input, .fx-row input::after { transition: none; } }
+.order-rail .o-after { font-size: 13px; font-weight: 700; color: #77746c; white-space: nowrap; margin-left: 10px; }
+.center { transition: transform .35s var(--ease); }
+/* phones: status chips sit in one swipeable row so the table keeps its height */
+@media (max-width: 699px) {
+  .status-strip { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; max-height: none; }
+  .status-chip { flex: none; max-width: none; white-space: nowrap; }
+}
+/* never scroll sideways: vertical scrollers stay vertical, and closed drawers don't stick out past the edge */
+html, body, #app { max-width: 100%; overflow-x: hidden; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+#app { overflow: clip; }
+.home, .lobby, .sheet, .drawer, .drawer .db, .end, .awards, .fx-modal, .fx-panel { overflow-x: hidden; }
+.home > *, .lobby > *, .sheet > *, .end > *, .awards > * { max-width: 100%; min-width: 0; }
+.drawer { visibility: hidden; transition: transform .35s var(--ease), visibility 0s linear .35s; }
+.drawer.on { visibility: visible; transition: transform .35s var(--ease), visibility 0s; }
+.wordmark { overflow-wrap: anywhere; }
+.wordmark .row2 > span:first-child { min-width: 0; }
+img, svg, video, canvas { max-width: 100%; }
+/* title: "One Crown" and the crown always share a line; JS sizes the title to fit the width */
+.wordmark { overflow-wrap: normal; }
+.wordmark span { white-space: nowrap; }
+.wordmark .row2 { gap: .14em; flex-wrap: nowrap; }
+.mast .crownmark { width: 1.05em; flex: none; margin-bottom: .04em; }
+.wordmark .row2 > span:first-child { flex: none; min-width: auto; }
+.btn[aria-busy="true"] { opacity: .6; pointer-events: none; }
+/* first-game guide: the King, in a speech bubble at the top of the screen */
+.coach { position: fixed; left: 50%; top: calc(max(8px, env(safe-area-inset-top)) + 4px); z-index: 45; width: min(440px, calc(100vw - 20px)); display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px 12px 12px; border-radius: 18px; background: var(--ink); color: var(--card); box-shadow: 0 10px 30px rgba(0,0,0,.28); transform: translate(-50%, -14px); opacity: 0; transition: transform .3s var(--ease), opacity .25s; pointer-events: none; }
+.coach.on { transform: translate(-50%, 0); opacity: 1; pointer-events: auto; }
+.coach-fig { flex: none; width: 44px; height: 48px; padding: 5px 6px 3px; border-radius: 12px; background: var(--card); }
+.coach-fig svg { width: 100%; height: 100%; }
+.coach-body { min-width: 0; flex: 1; }
+.coach-body p { margin: 0; font-size: 14px; line-height: 1.42; }
+.coach-body b { color: #f6d878; }
+.coach-btns { display: flex; align-items: center; gap: 14px; margin-top: 10px; }
+.coach-btns .btn { min-height: 36px; padding: 0 16px; font-size: 14px; background: var(--card); color: var(--ink); }
+.coach-off { font-size: 13px; font-weight: 700; color: #b9b4aa; text-decoration: underline; padding: 6px 0; }
+.guide-toggle { margin: 0; }
+@media (prefers-reduced-motion: reduce) { .coach { transition: opacity .2s; transform: translate(-50%, 0); } }
 
 </style>
 </head>
@@ -759,7 +795,12 @@ input { font: inherit; }
 
   const T = { turn: 90, choose: 40, support: 12, reaction: 12, roll: 20, vote: 30, reveal: 25, text: 45 };
 
-  const rnd = (n) => Math.floor(Math.random() * n);
+  // Randomness: inside a game's own calls this is that game's seeded generator, so a game can be
+  // replayed exactly from its seed and its journal (used to bring games back after a server restart).
+  // Everywhere else (bots deciding what to do) it's plain Math.random.
+  let RAND = Math.random;
+  function seeded(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+  const rnd = (n) => Math.floor(RAND() * n);
   const d6 = () => 1 + rnd(6);
   const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = rnd(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
   const pick = (a) => a[rnd(a.length)];
@@ -874,10 +915,9 @@ input { font: inherit; }
 
   const PARROT_LINES = ['I am a magnificent little bird', 'The King is wise and beautiful', 'Polly wants a cracker and a crown', 'I love paying taxes', 'Long live the King!'];
 
-  let uidCounter = 0;
-  function buildDeck(deck) {
+  function buildDeck(deck, g) {
     const out = [];
-    for (const k in CARDS) if (CARDS[k].deck === deck) for (let i = 0; i < CARDS[k].count; i++) out.push({ uid: 'c' + (++uidCounter) + Math.random().toString(36).slice(2, 6), key: k });
+    for (const k in CARDS) if (CARDS[k].deck === deck) for (let i = 0; i < CARDS[k].count; i++) out.push({ uid: 'c' + (++g._uid) + RAND().toString(36).slice(2, 6), key: k });
     return shuffle(out);
   }
 
@@ -886,13 +926,18 @@ input { font: inherit; }
     constructor(players, opts = {}) {
       // players: [{id, name, bot}]
       this.opts = Object.assign({ negotiationSecs: 120, timeScale: 1 }, opts);
+      if (!Number.isInteger(this.opts.seed)) this.opts.seed = Math.floor(Math.random() * 4294967296);
+      this._rng = seeded(this.opts.seed); this._uid = 0;
+      this.initPlayers = players.map((p) => ({ id: p.id, name: p.name, bot: !!p.bot }));
+      this.journal = []; // every call that changes the game, in order: replaying it rebuilds the game exactly
+      const prev = RAND; RAND = this._rng;
       this.players = players.map((p, i) => ({
         id: p.id, name: p.name, bot: !!p.bot, seat: i, gold: START_GOLD,
         hand: [], kingHand: [], knights: [], connected: true,
       }));
       this.byId = {}; for (const p of this.players) this.byId[p.id] = p;
-      this.nobleDeck = buildDeck('noble'); this.nobleDiscard = [];
-      this.kingDeck = buildDeck('king'); this.kingDiscard = [];
+      this.nobleDeck = buildDeck('noble', this); this.nobleDiscard = [];
+      this.kingDeck = buildDeck('king', this); this.kingDiscard = [];
       this.kingId = null; this.round = 0; this.dir = 1; this.phase = 'setup';
       this.turnId = null; this.playsLeft = 0; this.turnNo = 0;
       this.statuses = []; this.log = []; this.events = []; this.seq = 0;
@@ -901,13 +946,42 @@ input { font: inherit; }
       this.listeners = [];
       // per-player tallies for the end-of-game awards
       this.stats = {}; for (const p of this.players) this.stats[p.id] = { crownTurns: 0, seized: 0, rebellions: 0, betrayals: 0, betrayWins: 0, stolen: 0, robbed: 0, lostToBetrayal: 0, supported: 0, blocks: 0, bluffsCaught: 0, gifts: 0, peak: START_GOLD, biggestDrop: 0 };
+      RAND = prev;
+    }
+    // Run fn with this game's own randomness, and note the call in the journal.
+    _run(entry, fn) {
+      const prev = RAND; RAND = this._rng;
+      try { const r = fn(); if (entry && (entry.m !== 'timeout' || r)) this.journal.push(entry); return r; } finally { RAND = prev; }
+    }
+    start() { return this._run({ m: 'start' }, () => this._start()); }
+    act(pid, a) { return this._run({ m: 'act', p: pid, a: a == null ? a : JSON.parse(JSON.stringify(a)) }, () => this._act(pid, a)); }
+    timeout(promptId) { return this._run({ m: 'timeout', id: promptId }, () => this._timeout(promptId)); }
+    endEarly(reason) { return this._run({ m: 'end', r: reason }, () => this._endEarly(reason)); }
+    // the room hands a seat to a bot (a player stepped out to watch)
+    setBot(pid, on, note) { return this._run({ m: 'bot', p: pid, on: !!on, t: note || null }, () => { const p = this.P(pid); if (p) { p.bot = !!on; p.connected = true; } if (note) this.say(note, 'dim'); }); }
+    // Rebuild a game from its starting players, options and journal. Returns null if anything doesn't add up.
+    static replay(data) {
+      const g = new Game(data.players, data.opts);
+      for (const e of data.journal || []) {
+        if (e.m === 'start') g.start(); else if (e.m === 'act') g.act(e.p, e.a); else if (e.m === 'timeout') g.timeout(e.id);
+        else if (e.m === 'end') g.endEarly(e.r); else if (e.m === 'bot') g.setBot(e.p, e.on, e.t); else return null;
+      }
+      return g;
+    }
+    // a fingerprint of everything that matters, to check a replay came out the same
+    digest() {
+      const s = JSON.stringify([this.seq, this.promptSeq, this.round, this.phase, this.kingId, this.turnId, this.over, this.winner,
+        this.players.map((p) => [p.id, p.gold, p.hand.map((c) => c.uid), p.kingHand.map((c) => c.uid), p.knights.length]),
+        this.nobleDeck.length, this.kingDeck.length, this.statuses.length, this.prompt && this.prompt.id]);
+      let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+      return (h >>> 0).toString(36) + '.' + s.length;
     }
     st(id) { return this.stats[id] || (this.stats[id] = { crownTurns: 0, seized: 0, rebellions: 0, betrayals: 0, betrayWins: 0, stolen: 0, robbed: 0, lostToBetrayal: 0, supported: 0, blocks: 0, bluffsCaught: 0, gifts: 0, peak: 0, biggestDrop: 0 }); }
     noteGold(id, before) { const p = this.P(id); if (!p) return; const s = this.st(id); s.peak = Math.max(s.peak, p.gold); if (before - p.gold > s.biggestDrop) s.biggestDrop = before - p.gold; }
 
     // ------------------------------------------------ basics
     P(id) { return this.byId[id]; }
-    endEarly(reason) {
+    _endEarly(reason) {
       if (this.over) return;
       this.prompt = null;
       this.phase = 'over';
@@ -1029,7 +1103,7 @@ input { font: inherit; }
     }
 
     // ------------------------------------------------ flow
-    start() {
+    _start() {
       this.stack = [{ gen: this.mainFlow() }];
       this._advance(undefined);
     }
@@ -1142,8 +1216,8 @@ input { font: inherit; }
       return { ok: true };
     }
     botAnswerOffer(o) {
-      const b = this.P(o.to); const pool = b.hand.filter((x) => x.key !== 'royalBomb' || Math.random() < 0.3);
-      this.settleOffer(o, Math.random() < 0.55 && pool.length ? pick(pool).uid : null);
+      const b = this.P(o.to); const pool = b.hand.filter((x) => x.key !== 'royalBomb' || RAND() < 0.3);
+      this.settleOffer(o, RAND() < 0.55 && pool.length ? pick(pool).uid : null);
     }
 
     // Nobody holds fewer than 8 cards (King: crown cards, nobles: noble cards).
@@ -1774,7 +1848,7 @@ input { font: inherit; }
       return null;
     }
 
-    timeout(promptId) {
+    _timeout(promptId) {
       const p = this.prompt; if (!p || p.id !== promptId || this.over) return false;
       if (p.kind === 'negotiation') { this._resolvePrompt(); return true; }
       for (const x of p.waiting) if (!(x in p.answers)) this._answer(x, p, this.defaultAnswer(x, p), true);
@@ -1803,7 +1877,7 @@ input { font: inherit; }
 
     // ------------------------------------------------ public action API
     // returns {ok, error}
-    act(pid, a) {
+    _act(pid, a) {
       if (this.over) return { ok: false, error: 'Game over' };
       const me = this.P(pid); if (!me || !a) return { ok: false, error: 'Unknown player' };
       const p = this.prompt;
@@ -1997,7 +2071,83 @@ input { font: inherit; }
   }
 
   // ---------------------------------------------------------------- bot brain
-  function botAnswer(game, pid, p) {
+  // How much each card (and card option) helps the player who plays it, on average: measured over 6,000
+  // simulated games as the change in (my gold − the richest other player's gold) by the next turn.
+  // Ruthless bots use it to pick their plays. Regenerate with tools/card-values.js after rule changes.
+  const CARD_VALUE = {"divineRight":430,"loyalty:choose":179,"suppressRebellion":97,"meatForMeat":91,"tithe":90,"scapegoat":87,"anchor":84,"snakes":64,"wrath:tax":63,"subsidies":63,"royalParrot":46,"weRideTogether":45,"grudge":44,"blackPlague":34,"beggarsBlessing":32,"peoplesChampion":21,"debtCollector":19,"bendKnee":14,"badBlood":13,"indebted":5,"hindsight":1,"scout":1,"councilMeeting:draw":1,"actors:laugh":1,"kKnight":0,"shiftingTides":0,"kSubRosa":0,"unprotected":0,"knight":0,"kingsEye":0,"subRosa":-1,"isolation:look":-1,"actors:thank":-1,"helpingHand":-2,"isolation:gold":-3,"kHelpingHand":-4,"shadowDeal":-16,"eyeForEye":-27,"icarus":-36,"allies":-48,"madKing":-73,"loyalDog":-74,"councilMeeting:vote":-86,"wrath:sacrifice":-96,"loyalty:pledge":-116,"royalBomb":-127};
+  const cardValue = (key, opt) => { const a = CARD_VALUE[key + ':' + opt], b = CARD_VALUE[key]; return a != null ? a : b != null ? b : 0; };
+  // Bot levels: 'easy' (gentle, random), 'normal' (the original bots), 'ruthless' (plays to win).
+  const BOT_LEVELS = ['easy', 'normal', 'ruthless'];
+
+  function botAnswer(game, pid, p, level) {
+    if (level === 'easy') return botEasy(game, pid, p);
+    if (level === 'ruthless') { const r = botRuthless(game, pid, p); if (r !== undefined) return r; }
+    return botNormal(game, pid, p);
+  }
+  function botEasy(game, pid, p) {
+    const me = game.P(pid);
+    switch (p.kind) {
+      case 'turn': {
+        const king = pid === game.kingId; const hand = king ? me.kingHand : me.hand;
+        const playable = hand.filter((c) => game.canPlay(pid, c));
+        if (!king && me.knights.length === 0 && Math.random() < 0.12 && me.hand.length) return { action: 'knight', uid: pick(me.hand).uid };
+        if (!playable.length || Math.random() < 0.3) return { action: 'end' };
+        const c = pick(playable); const def = CARDS[c.key];
+        return { action: 'play', uid: c.uid, option: def.options ? pick(def.options).id : undefined };
+      }
+      case 'choosePlayer': return pick(p.options);
+      case 'chooseOption': { const en = p.options.filter((o) => !o.disabled); return pick(en.length ? en : p.options).id; }
+      case 'vote': { const opts = p.optionsBy ? p.optionsBy[pid] : p.options; return pick(opts).id; }
+      case 'support': return Math.random() < 0.25 ? 'support' : 'decline';
+    }
+    return botNormal(game, pid, p);
+  }
+  function botRuthless(game, pid, p) {
+    const me = game.P(pid);
+    const gold = (id) => game.P(id).gold;
+    const richest = (ids) => ids.slice().sort((a, b) => gold(b) - gold(a))[0];
+    const poorest = (ids) => ids.slice().sort((a, b) => gold(a) - gold(b))[0];
+    switch (p.kind) {
+      case 'turn': {
+        const king = pid === game.kingId; const hand = king ? me.kingHand : me.hand;
+        const playable = hand.filter((c) => game.canPlay(pid, c));
+        // a noble with no knight guards themselves first, using the card they'd least like to play
+        if (!king && me.knights.length === 0 && me.hand.length > 1 && (p.playsLeft == null || p.playsLeft >= 1) && Math.random() < 0.7) {
+          const kn = me.hand.find((c) => c.key === 'knight') || me.hand.filter((c) => !CARDS[c.key].betrayal).sort((a, b) => cardValue(a.key) - cardValue(b.key))[0];
+          if (kn) return { action: 'knight', uid: kn.uid };
+        }
+        let best = null;
+        for (const c of playable) {
+          const def = CARDS[c.key];
+          const opts = def.options ? def.options.map((o) => o.id) : [undefined];
+          for (const o of opts) { const v = cardValue(c.key, o) + Math.random() * 6; if (!best || v > best.v) best = { c, o, v }; }
+        }
+        // only play what helps (or is harmless and draws/looks at cards); otherwise stop
+        if (!best || best.v < -4) return { action: 'end' };
+        return { action: 'play', uid: best.c.uid, option: best.o };
+      }
+      case 'choosePlayer': {
+        const t = (p.title || '').toLowerCase();
+        // good things go to whoever is least of a threat; bad things to the richest
+        if (/protect|reward|receives|knight|backs|scout|hindsight|nominate|decides|who must agree/.test(t)) return poorest(p.options);
+        return Math.random() < 0.9 ? richest(p.options) : pick(p.options);
+      }
+      case 'vote': {
+        const opts = p.optionsBy ? p.optionsBy[pid] : p.options;
+        if (p.optionsBy) return (Math.random() < 0.9 ? opts.find((o) => o.id === richest(opts.map((x) => x.id))) || pick(opts) : pick(opts)).id;
+        return undefined;
+      }
+      case 'support': {
+        // back a rebellion against a King who is ahead of me; don't help someone richer than me take the crown
+        const b = p.betrayer && game.P(p.betrayer);
+        if (p.target === pid) return 'decline';
+        if (b && gold(p.betrayer) > gold(pid) + 200) return 'decline';
+        return Math.random() < 0.65 ? 'support' : 'decline';
+      }
+    }
+    return undefined;
+  }
+  function botNormal(game, pid, p) {
     const me = game.P(pid);
     const richest = (ids) => ids.slice().sort((a, b) => game.P(b).gold - game.P(a).gold)[0];
     const poorest = (ids) => ids.slice().sort((a, b) => game.P(a).gold - game.P(b).gold)[0];
@@ -2044,10 +2194,10 @@ input { font: inherit; }
     return null;
   }
   // a bot may spontaneously betray during interruptible prompts
-  function botSpontaneous(game, pid) {
+  function botSpontaneous(game, pid, level) {
     const me = game.P(pid); if (!me || pid === game.kingId) return null;
     const cards = me.hand.filter((c) => game.canBetray(pid, c));
-    if (!cards.length || Math.random() > 0.25) return null;
+    if (!cards.length || Math.random() > (level === 'easy' ? 0.08 : level === 'ruthless' ? 0.45 : 0.25)) return null;
     const c = pick(cards);
     if (c.key === 'betrayal') {
       const ts = game.otherNobles(pid).filter((x) => game.P(x).gold > 0);
@@ -2058,7 +2208,7 @@ input { font: inherit; }
     return { type: 'betray', uid: c.uid };
   }
 
-  return { Game, CARDS, botAnswer, botSpontaneous, MAX_GOLD, START_GOLD, KING_GOLD, ROUND_NAMES, PARROT_LINES };
+  return { Game, CARDS, botAnswer, botSpontaneous, BOT_LEVELS, MAX_GOLD, START_GOLD, KING_GOLD, ROUND_NAMES, PARROT_LINES };
 });
 
 </script>
@@ -2083,7 +2233,7 @@ input { font: inherit; }
       this.spectators = []; // {id, name, token, connected, seatNext}
       this.hostId = null;
       this.game = null;
-      this.settings = { negotiationSecs: 120 };
+      this.settings = { negotiationSecs: 120, botLevel: 'normal' };
       this.botDelay = opts.botDelay || [700, 1800];
       this.timeScale = opts.timeScale || 1;
       this.onChange = opts.onChange || (() => {});
@@ -2121,8 +2271,7 @@ input { font: inherit; }
       clearTimeout(m._grace);
       if (this.game && !this.game.over) {
         m.bot = true; m.standIn = s.id; m.token = null; m.connected = true; m.left = false;
-        const gp = this.game.P(m.id); gp.bot = true; gp.connected = true;
-        this.game.say(`${m.name} steps away to watch. A bot plays their seat.`, 'dim');
+        this.game.setBot(m.id, true, `${m.name} steps away to watch. A bot plays their seat.`);
         this._lastPromptId = null; // let the bot answer anything it's waiting on
       } else {
         this.members = this.members.filter((x) => x !== m);
@@ -2191,7 +2340,11 @@ input { font: inherit; }
       this.changed();
       return { ok: true };
     }
-    setSetting(k, v) { if (k === 'negotiationSecs' && [30, 60, 90, 120].includes(v)) this.settings.negotiationSecs = v; this.changed(); }
+    setSetting(k, v) {
+      if (k === 'negotiationSecs' && [30, 60, 90, 120].includes(v)) this.settings.negotiationSecs = v;
+      if (k === 'botLevel' && OKOC.BOT_LEVELS.includes(v)) this.settings.botLevel = v;
+      this.changed();
+    }
 
     start() {
       if (this.game) return { ok: false, error: 'Already started' };
@@ -2256,7 +2409,7 @@ input { font: inherit; }
               if (g.prompt !== p) return;
               // now and then a bot noble proposes a card swap to a human noble, so negotiation feels alive
               const humans = g.players.filter((q) => !q.bot && q.connected && q.id !== g.kingId);
-              if (pid !== g.kingId && humans.length && Math.random() < 0.35) {
+              if (pid !== g.kingId && humans.length && Math.random() < (this.settings.botLevel === 'easy' ? 0.15 : 0.35)) {
                 const to = humans[Math.floor(Math.random() * humans.length)]; const c = pl.hand[Math.floor(Math.random() * pl.hand.length)];
                 if (c) g.act(pid, { type: 'offer', to: to.id, uid: c.uid });
               }
@@ -2267,7 +2420,7 @@ input { font: inherit; }
           const delay = (!pl.connected && !pl.bot) ? 2500 : (p.kind === 'roll' || p.kind === 'crownDraw' ? lo * 0.6 : lo) + Math.random() * (hi - lo);
           this._botTimers.push(setTimeout(() => {
             if (g.prompt !== p || (pid in p.answers && p.kind !== 'negotiation')) return;
-            const ans = pl.bot ? OKOC.botAnswer(g, pid, p) : g.defaultAnswer(pid, p);
+            const ans = pl.bot ? OKOC.botAnswer(g, pid, p, this.settings.botLevel) : g.defaultAnswer(pid, p);
             const r = g.act(pid, { type: 'answer', promptId: p.id, value: ans });
             if (!r.ok) g.act(pid, { type: 'answer', promptId: p.id, value: p.kind === 'turn' ? { action: 'end' } : g.defaultAnswer(pid, p) });
             this.changed();
@@ -2278,12 +2431,39 @@ input { font: inherit; }
           for (const m of this.members) if (m.bot) {
             this._botTimers.push(setTimeout(() => {
               if (g.prompt !== p) return;
-              const a = OKOC.botSpontaneous(g, m.id);
+              const a = OKOC.botSpontaneous(g, m.id, this.settings.botLevel);
               if (a) { const r = g.act(m.id, a); if (r.ok) this.changed(); }
             }, hi + Math.random() * hi * 2));
           }
         }
       }
+    }
+
+    // Everything needed to bring this table back after a server restart (the game is rebuilt by replaying its journal).
+    snapshot() {
+      const keep = (o, ks) => Object.fromEntries(ks.filter((k) => o[k] !== undefined).map((k) => [k, o[k]]));
+      const g = this.game;
+      return {
+        v: 1, at: Date.now(), code: this.code, hostId: this.hostId, settings: this.settings, games: this.games || 0, idSeq: this.idSeq,
+        members: this.members.map((m) => keep(m, ['id', 'name', 'bot', 'token', 'color', 'standIn', 'left'])),
+        spectators: this.spectators.map((s) => keep(s, ['id', 'name', 'token', 'seatNext'])),
+        game: g ? { players: g.initPlayers, opts: g.opts, journal: g.journal, digest: g.digest() } : null,
+      };
+    }
+    static restore(snap, opts = {}) {
+      if (!snap || snap.v !== 1 || !snap.code) return null;
+      const r = new Room(snap.code, opts);
+      r.hostId = snap.hostId; r.settings = Object.assign(r.settings, snap.settings || {}); r.games = snap.games || 0; r.idSeq = snap.idSeq || 0;
+      // everyone counts as here for now; the server marks anyone who doesn't come back as disconnected
+      r.members = (snap.members || []).map((m) => Object.assign({}, m, { connected: true }));
+      r.spectators = (snap.spectators || []).map((s) => Object.assign({}, s, { connected: true, spectator: true }));
+      if (snap.game) {
+        let g = null; try { g = OKOC.Game.replay(snap.game); } catch (e) { g = null; }
+        if (!g || g.digest() !== snap.game.digest) return null; // the replay didn't come out identical: don't guess
+        for (const m of r.members) { const gp = g.P(m.id); if (gp) gp.connected = true; }
+        r.game = g;
+      }
+      return r;
     }
 
     lobbyView(forId) {
@@ -2333,11 +2513,12 @@ input { font: inherit; }
   const buzz = (p) => {
     if (!FX.haptics) return;
     try {
-      if (navigator.vibrate) { navigator.vibrate(p); return; }
-      const pulses = Array.isArray(p) ? Math.ceil(p.length / 2) : 1; let t = 0;
-      for (let k = 0; k < Math.min(pulses, 3); k++) { setTimeout(iosTap, t); t += 110; }
+      if (navigator.vibrate) navigator.vibrate(p);
     } catch (e) {}
   };
+  // iPhone: Safari only allows the switch tap inside a real tap, so it can't buzz for other players' moves.
+  // Give a light tap when you press a button or a card instead.
+  if (!navigator.vibrate) addEventListener('click', (e) => { if (FX.haptics && e.isTrusted && e.target.closest && e.target.closest('button, .card, [role="button"], a.btn')) iosTap(); }, { capture: true, passive: true });
   function audio() {
     if (!FX.sound) return null;
     try {
@@ -2347,7 +2528,9 @@ input { font: inherit; }
     } catch (e) { return null; }
   }
   // browsers only allow sound after a tap: wake the audio on the first one
-  ['pointerdown', 'keydown'].forEach((ev) => addEventListener(ev, () => { if (FX.sound) audio(); }, { once: true, passive: true }));
+  // (on every tap, not just the first: iPhones pause it after calls, Siri or switching apps)
+  ['pointerdown', 'keydown', 'touchend'].forEach((ev) => addEventListener(ev, () => { if (FX.sound && (!FX.ctx || FX.ctx.state !== 'running')) audio(); }, { passive: true, capture: true }));
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && FX.ctx && FX.ctx.state !== 'running') FX.ctx.resume().catch(() => {}); });
   function tone(freq, start, dur, { type = 'sine', vol = 0.25, to = null, attack = 0.005 } = {}) {
     const a = audio(); if (!a) return; const t = a.currentTime + start;
     const o = a.createOscillator(), g = a.createGain(); o.type = type; o.frequency.setValueAtTime(freq, t); if (to) o.frequency.exponentialRampToValueAtTime(to, t + dur);
@@ -2383,7 +2566,7 @@ input { font: inherit; }
     $$('.fx-modal').forEach((x) => x.remove());
     const row = (k, label, sub) => `<label class="fx-row"><span><b>${label}</b><small>${sub}</small></span><input type="checkbox" role="switch" data-fx="${k}" ${FX[k] ? 'checked' : ''}></label>`;
     const el = document.createElement('div'); el.className = 'fx-modal'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Sound and vibration');
-    el.innerHTML = `<div class="fx-panel"><h2>Sound & vibration</h2>${row('sound', 'Sound effects', 'Coins, cards, the crown and betrayals.')}${row('haptics', 'Vibration', navigator.vibrate ? 'Little buzzes for your turn and big moments.' : 'On iPhone this works in Safari on iOS 18 or later.')}<button class="btn wide" data-x>Done</button></div>`;
+    el.innerHTML = `<div class="fx-panel"><h2>Sound & vibration</h2>${row('sound', 'Sound effects', /iPhone|iPad/.test(navigator.userAgent) ? 'Coins, cards, the crown and betrayals. Silent mode on an iPhone mutes them.' : 'Coins, cards, the crown and betrayals.')}${row('haptics', 'Vibration', navigator.vibrate ? 'Little buzzes for your turn and big moments.' : 'On iPhone: a light tap when you press buttons (iOS 18+). iPhones don\'t let websites vibrate for other players\' moves.')}<button class="btn wide" data-x>Done</button></div>`;
     const close = () => { el.remove(); removeEventListener('keydown', onKey); };
     const onKey = (e) => { if (e.key === 'Escape') close(); };
     el.onclick = (e) => { if (e.target === el) close(); };
@@ -2503,28 +2686,86 @@ input { font: inherit; }
     constructor() {
       this.s = window.io({ transports: ['websocket', 'polling'] });
       this.s.on('state', (v) => App.onState(v));
-      this.s.on('connect', () => { const sess = store.get('session'); if (sess && App.screen !== 'home') this.rejoin(sess); });
+      // a sealed copy of the table, kept in case the server restarts (only the server can open it)
+      this.s.on('snap', (x) => { if (!x || !x.code || !x.blob) return; store.set('snap', { code: x.code, blob: x.blob });
+        if (x.restarting) { this.restarting = true; const p = pill(); p.textContent = 'The server is updating. Your game will carry on in a moment.'; p.className = 'on'; } });
+      this.s.on('connect', () => { const sess = store.get('session'); if (sess && App.screen !== 'home' && !this._rj) this.rejoin(sess); });
       // A clear, lasting notice while the connection is down (a dropped signal, or a free server waking up).
       let t1, t2; const pill = () => $('#conn') || document.body.appendChild(Object.assign(document.createElement('div'), { id: 'conn', role: 'status' }));
       const down = () => { clearTimeout(t1); clearTimeout(t2);
-        t1 = setTimeout(() => { const p = pill(); p.textContent = 'Reconnecting…'; p.className = 'on'; }, 1500);
+        t1 = setTimeout(() => { const p = pill(); p.textContent = this.restarting ? 'The server is updating. Your game will carry on in a moment.' : 'Reconnecting…'; p.className = 'on'; }, this.restarting ? 0 : 1500);
         t2 = setTimeout(() => { pill().textContent = 'Still reconnecting. If nobody has played for a while, the server can take up to a minute to wake up.'; }, 9000); };
       this.s.on('disconnect', down); this.s.on('connect_error', () => { if (!t1) down(); });
-      this.s.on('connect', () => { clearTimeout(t1); clearTimeout(t2); t1 = t2 = null; const p = $('#conn'); if (p && p.className === 'on') { p.className = ''; toast('Reconnected'); } });
+      this.s.on('connect', () => { this.everConnected = true; clearTimeout(t1); clearTimeout(t2); t1 = t2 = null; this.restarting = false; const p = $('#conn'); if (p && p.className === 'on') { p.className = ''; toast('Reconnected'); } });
     }
-    call(ev, p) { return new Promise((res) => { const t = setTimeout(() => res({ ok: false, error: 'The server didn’t respond. It may be waking up, so try again in a moment.' }), 8000); this.s.emit(ev, p, (r) => { clearTimeout(t); res(r || { ok: true }); }); }); }
-    async rejoin(sess) { const r = await this.call('join', { code: sess.code, token: sess.token, name: store.get('name', '') }); if (!r.ok) { store.del('session'); App.go('home'); toast(r.error); } return r; }
+    // Wait for the connection (a free server that's been asleep can take up to a minute to wake).
+    ready(ms = 90000) {
+      if (this.s.connected) return Promise.resolve(true);
+      return new Promise((res) => {
+        const p = () => $('#conn') || document.body.appendChild(Object.assign(document.createElement('div'), { id: 'conn', role: 'status' }));
+        const w = setTimeout(() => { const el = p(); el.textContent = this.everConnected ? 'Reconnecting…' : 'Waking the server… The first visit after a quiet spell can take up to a minute.'; el.className = 'on'; }, 1200);
+        const done = (ok) => { clearTimeout(w); clearTimeout(t); this.s.off('connect', on); const el = $('#conn'); if (el && !this.restarting && this.s.connected) el.className = ''; res(ok); };
+        const on = () => done(true); const t = setTimeout(() => done(false), ms);
+        this.s.on('connect', on);
+      });
+    }
+    async call(ev, p) {
+      if (!(await this.ready())) return { ok: false, error: 'Can’t reach the server. Check your signal and try again.' };
+      const r = await new Promise((res) => { const t = setTimeout(() => res({ ok: false, error: 'The server didn’t respond. Try again in a moment.' }), 10000); this.s.emit(ev, p, (x) => { clearTimeout(t); res(x || { ok: true }); }); });
+      // the server says we're not at a table any more: try to sit back down once, otherwise go home
+      if (r && !r.ok && r.error === 'No room' && !['join', 'restore', 'create', 'peek', 'leave'].includes(ev)) { this.lost(); return { ok: false, quiet: true }; }
+      return r;
+    }
+    lost() {
+      if (this._lost) return; this._lost = true;
+      const sess = store.get('session');
+      const home = (msg) => { store.del('session'); store.del('snap'); history.replaceState(null, '', location.pathname); if (App.screen !== 'home') App.go('home'); if (msg) toast(msg); };
+      (sess ? this.rejoin(sess) : Promise.resolve({ ok: false })).then((x) => { if (!x.ok && App.screen !== 'home') home(sess ? null : 'You’ve left that game.'); }).finally(() => { this._lost = false; });
+    }
+    rejoin(sess) { if (this._rj) return this._rj; this._rj = this._rejoin(sess).finally(() => { this._rj = null; }); return this._rj; }
+    async _rejoin(sess) {
+      const join = () => this.call('join', { code: sess.code, token: sess.token, name: store.get('name', '') });
+      let r = await join();
+      // the table is gone because the server restarted: hand back our sealed copy and join again
+      const snap = store.get('snap');
+      if (!r.ok && r.error === 'Room not found' && snap && snap.code === sess.code) {
+        const rr = await this.call('restore', { blob: snap.blob });
+        if (rr.ok) r = await join(); else r = rr;
+      }
+      if (!r.ok) {
+        store.del('session'); store.del('snap'); history.replaceState(null, '', location.pathname); App.go('home');
+        toast(r.error === 'Room not found' || r.error === 'That game has ended' ? 'That game has ended.' : r.error);
+      }
+      return r;
+    }
     act(a) { return this.call('act', a); }
   }
   class SoloNet {
-    constructor(name, bots) {
-      this.room = new window.OKOCRoom.Room('SOLO', { onChange: () => this.push() });
-      this.room.settings.negotiationSecs = 45;
+    constructor(name, bots, saved, guided) {
+      this.pending = false;
+      this.guided = !!(saved ? saved.guided : guided);
+      // with the guide on, bots take their time and you get longer to decide, so there's time to read
+      const opts = Object.assign({ onChange: () => this.push() }, this.guided ? { botDelay: [1800, 3400], timeScale: 1.6 } : {});
+      if (saved) { // carry on a game the phone closed (it's rebuilt by replaying it exactly)
+        this.room = window.OKOCRoom.Room.restore(saved.snap, opts);
+        this.me = saved.me; return;
+      }
+      this.room = new window.OKOCRoom.Room('SOLO', opts);
+      this.room.settings.negotiationSecs = this.guided ? 90 : 45;
       this.me = this.room.join(name).id;
       for (let i = 0; i < bots; i++) this.room.addBot();
-      this.pending = false;
     }
-    push() { if (this.pending) return; this.pending = true; setTimeout(() => { this.pending = false; App.onState(this.room.viewFor(this.me)); }, 0); }
+    static resume(saved) { try { const n = new SoloNet(null, 0, saved); return n.room && n.room.game && n.room.game.P(n.me) ? n : null; } catch (e) { return null; } }
+    push() { if (this.pending) return; this.pending = true; setTimeout(() => { this.pending = false; App.onState(this.room.viewFor(this.me)); }, 0); this.save(); }
+    // Keep the game on this phone so it survives the page closing (switching apps, a flat battery, the Tube).
+    save() {
+      if (this._saveT) return;
+      this._saveT = setTimeout(() => {
+        this._saveT = null; const g = this.room.game;
+        if (g && !g.over && App.net === this) store.set('solo', { v: 1, me: this.me, at: Date.now(), round: g.round, guided: this.guided, snap: this.room.snapshot() });
+        else if (!g || g.over) store.del('solo');
+      }, 1500);
+    }
     call(ev, p) {
       const r = this.room;
       switch (ev) {
@@ -2535,7 +2776,7 @@ input { font: inherit; }
         case 'rematch': r.restart(); return Promise.resolve(r.start());
         case 'endGame': r.endGame('host-ended'); return Promise.resolve({ ok: true });
         case 'act': return Promise.resolve(r.act(this.me, p));
-        case 'leave': r.stopTimers(); return Promise.resolve({ ok: true });
+        case 'leave': r.stopTimers(); clearTimeout(this._saveT); this._saveT = null; store.del('solo'); return Promise.resolve({ ok: true });
       }
       return Promise.resolve({ ok: false });
     }
@@ -2569,6 +2810,7 @@ input { font: inherit; }
       if (first) { App.lastSeq = Math.max(0, ...v.game.events.map((e) => e.seq)); if (!App.v.round) App.lastSeq = 0; App.go('game');
         track(App.mode === 'solo' ? 'played-solo' : 'played-online', App.mode === 'solo' ? 'Played a game against bots' : 'Played a game with friends', 'start:' + (v.lobby.code || 'solo') + ':' + (v.gameNo || 0));
       }
+      if (v.game.over) store.del('snap');
       if (v.game.over) track('finished-game', 'Finished a game', 'over:' + (v.lobby.code || 'solo') + ':' + (v.gameNo || 0));
       renderGame();
     } else {
@@ -2580,6 +2822,7 @@ input { font: inherit; }
 
   App.go = function (screen) {
     App.screen = screen;
+    if (screen !== 'game') Coach.hide();
     closeSheet(true); $('#fx').innerHTML = ''; $('.end') && $('.end').remove();
     if (screen === 'home') renderHome();
     if (screen === 'lobby') renderLobby();
@@ -2588,6 +2831,7 @@ input { font: inherit; }
 
   // ------------------------------------------------------------------ toasts
   function toast(msg, ms = 2600) {
+    if (!msg || [...$$('#toasts .toast')].some((t) => t.textContent === msg)) return; // never stack the same message
     const el = document.createElement('div'); el.className = 'toast'; el.textContent = msg;
     $('#toasts').appendChild(el); setTimeout(() => el.remove(), ms);
   }
@@ -2598,7 +2842,10 @@ input { font: inherit; }
     const params = new URLSearchParams(location.search);
     const roomQ = (params.get('room') || '').toUpperCase();
     let bots = store.get('bots', 4);
+    let botLevel = store.get('botLevel', 'normal'); if (!BOT_LEVEL_NAMES[botLevel]) botLevel = 'normal';
+    const guided = store.get('guide', !store.get('guidedDone', false)); // on for a first game, then remembered
     if (ONLINE && roomQ.length === 4) return renderJoin(roomQ, name);
+    const saved = store.get('solo'); const resumable = !!(saved && saved.v === 1 && saved.snap && Date.now() - saved.at < 7 * 86400000);
     $('#app').innerHTML = `
       <main class="home">
         <div class="mast">
@@ -2612,7 +2859,10 @@ input { font: inherit; }
             <div class="row"><input id="code" class="field code-input" maxlength="4" placeholder="CODE" value="${esc(roomQ)}" style="height:52px;border-radius:999px;border:2px solid #000;background:#fbfaf6;font-size:18px;font-weight:900;padding:0 12px;min-width:0"><button class="btn ghost" id="join">Join</button></div>
             <div class="divider">or practise alone</div>` : ''}
           <div class="field"><label>Bots at your table</label><div class="bots-pick" id="bots">${[3, 4, 5, 6, 7].map((n) => `<button data-n="${n}" class="${n === bots ? 'on' : ''}">${n}</button>`).join('')}</div></div>
-          <button class="btn ${ONLINE ? 'ghost' : ''} wide" id="solo">Play against bots</button>
+          <div class="field"><label>How cunning are the bots?</label><div class="bots-pick" id="botLevel">${Object.entries(BOT_LEVEL_NAMES).map(([k, t]) => `<button data-l="${k}" class="${k === botLevel ? 'on' : ''}">${t}</button>`).join('')}</div></div>
+          <label class="rx-toggle guide-toggle"><span><b>Guide me through it</b><br><span class="sub">The King explains each card and phase as you play</span></span><input type="checkbox" id="guide" ${guided ? 'checked' : ''}><i></i></label>
+          ${resumable ? `<button class="btn wide" id="resume">Continue your game against bots</button>` : ''}
+          <button class="btn ${ONLINE || resumable ? 'ghost' : ''} wide" id="solo">${resumable ? 'New game against bots' : 'Play against bots'}</button>
           <button class="btn ghost small" id="rulesBtn" style="justify-self:center;box-shadow:none;text-decoration:underline">New here? Learn to play</button>
           <button class="btn ghost small fx-link" data-fxbtn-text>Sound & vibration</button>
         </div>
@@ -2625,7 +2875,18 @@ input { font: inherit; }
       store.set('name', n); return n;
     };
     $('#bots').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; bots = +b.dataset.n; store.set('bots', bots); $$('#bots button').forEach((x) => x.classList.toggle('on', x === b)); };
-    $('#solo').onclick = () => { App.mode = 'solo'; App.net = new SoloNet(getName(), bots); App.net.call('start').then(() => App.net.push()); };
+    $('#botLevel').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; botLevel = b.dataset.l; store.set('botLevel', botLevel); $$('#botLevel button').forEach((x) => x.classList.toggle('on', x === b)); };
+    $('#guide').onchange = (e) => store.set('guide', e.target.checked);
+    $('#solo').onclick = () => {
+      store.del('solo'); App.mode = 'solo';
+      const g = $('#guide').checked; if (g) Coach.start(); else Coach.stop();
+      App.net = new SoloNet(getName(), bots, null, g); App.net.room.settings.botLevel = botLevel; App.net.call('start').then(() => App.net.push());
+    };
+    if ($('#resume')) $('#resume').onclick = () => {
+      const n = SoloNet.resume(store.get('solo'));
+      if (!n) { store.del('solo'); toast('Sorry, that game couldn’t be picked up again.'); return renderHome(); }
+      App.mode = 'solo'; App.net = n; if (n.guided) Coach.start(); else Coach.stop(); n.room.changed();
+    };
     $('#rulesBtn').onclick = openKingTour;
     if (ONLINE) {
       $('#create').onclick = () => goOnline('create', { name: getName() });
@@ -2634,11 +2895,16 @@ input { font: inherit; }
     }
   }
 
+  const BOT_LEVEL_NAMES = { easy: 'Easy', normal: 'Normal', ruthless: 'Ruthless' };
   async function goOnline(ev, payload) {
     if (!(App.net instanceof OnlineNet)) App.net = App.onlineNet || (App.onlineNet = new OnlineNet());
     App.mode = 'online';
-    const r = await App.net.call(ev, payload);
-    if (!r.ok) { toast(r.error || 'Could not join'); return r; }
+    Coach.stop();
+    if (navigator.onLine === false) { toast('You’re offline. Games with friends need a connection, but you can play against bots.'); return { ok: false }; }
+    if (App._going) return { ok: false }; // one tap is enough while the server wakes up
+    App._going = true; $$('#create, #join, #joinBtn').forEach((b) => b.setAttribute('aria-busy', 'true'));
+    let r; try { r = await App.net.call(ev, payload); } finally { App._going = false; $$('[aria-busy]').forEach((b) => b.removeAttribute('aria-busy')); }
+    if (!r.ok) { toast(r.error === 'Room not found' ? 'There’s no game with that code right now.' : r.error === 'That game has ended' ? 'That game has ended.' : (r.error || 'Could not join')); return r; }
     store.set('session', { code: r.code, token: r.token });
     history.replaceState(null, '', location.pathname + '?room=' + r.code);
     if (r.spectating) toast('A game is in progress. You’re watching, and you’ll be seated in the next game.');
@@ -2661,6 +2927,12 @@ input { font: inherit; }
         <p class="foot">Unofficial fan adaptation of <a href="https://onecrown.store" target="_blank" rel="noopener">One King One Crown</a> by Yancey International · <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener">CC BY-NC-SA 4.0</a></p>
       </main>`;
     startBlinking();
+    // make sure the table is still open before asking for a name
+    const net = App.onlineNet || (App.onlineNet = new OnlineNet());
+    net.call('peek', { code, token: (store.get('session') || {}).token }).then((r) => {
+      if (!$('#joinForm')) return;
+      if (r && r.ok && r.open === false) { history.replaceState(null, '', location.pathname); renderHome(); toast(r.error === 'That game has ended' ? `That game (${code}) has ended.` : `There’s no game with the code ${code} right now.`); }
+    });
     if (!name) setTimeout(() => $('#nm') && $('#nm').focus(), 300);
     $('#joinForm').onsubmit = async (e) => {
       e.preventDefault();
@@ -2668,7 +2940,7 @@ input { font: inherit; }
       store.set('name', n);
       $('#join').disabled = true;
       const r = await goOnline('join', { code, name: n });
-      if (!r.ok) { $('#join').disabled = false; if (/not found|progress/i.test(r.error || '')) { history.replaceState(null, '', location.pathname); } }
+      if (!r.ok) { $('#join').disabled = false; if (/not found|ended/i.test(r.error || '')) { history.replaceState(null, '', location.pathname); renderHome(); } }
     };
     $('#notThis').onclick = () => { history.replaceState(null, '', location.pathname); renderHome(); };
   }
@@ -2697,6 +2969,7 @@ input { font: inherit; }
         </div>
         ${(L.spectators || []).length ? `<p class="watching-line">${EYE}<span>Watching: ${L.spectators.map((s) => esc(s.id === App.me ? 'you' : s.name)).join(', ')}</span></p>` : ''}
         ${L.spectating ? `<div class="actions" style="margin-top:12px"><button class="btn wide" id="sitDown" ${n >= 8 ? 'disabled' : ''}>${n >= 8 ? 'Table is full' : 'Take a seat'}</button></div>` : ''}
+        ${L.members.some((m) => m.bot && !m.standIn) ? (host ? `<div class="settings">Bots <span class="seg" id="botLvl">${Object.entries(BOT_LEVEL_NAMES).map(([k, t]) => `<button data-l="${k}" class="${(L.settings.botLevel || 'normal') === k ? 'on' : ''}">${t}</button>`).join('')}</span></div>` : `<p class="hint" style="text-align:center">Bots: ${BOT_LEVEL_NAMES[L.settings.botLevel || 'normal']}</p>`) : ''}
         ${host ? `<div class="settings">Negotiation time <span class="seg" id="nego">${[30, 60, 90, 120].map((s) => `<button data-s="${s}" class="${L.settings.negotiationSecs === s ? 'on' : ''}">${({ 30: '30s', 60: '1 min', 90: '90s', 120: '2 min' })[s]}</button>`).join('')}</span></div>` : ''}
         <div class="actions">
           ${host ? `<button class="btn wide" id="start" ${n < 4 ? 'disabled' : ''}>${n < 4 ? `Need ${4 - n} more to start` : `Start with ${n} players`}</button>` : `<p class="hint" style="text-align:center">Waiting for the host to start…</p>`}
@@ -2713,6 +2986,7 @@ input { font: inherit; }
     };
     const ab = $('#addBot'); if (ab) ab.onclick = () => App.net.call('addBot');
     $$('[data-kick]').forEach((b) => (b.onclick = () => App.net.call('kick', { id: b.dataset.kick })));
+    const bl = $('#botLvl'); if (bl) bl.onclick = (e) => { const b = e.target.closest('button'); if (b) App.net.call('setting', { key: 'botLevel', value: b.dataset.l }); };
     const ng = $('#nego'); if (ng) ng.onclick = (e) => { const b = e.target.closest('button'); if (b) App.net.call('setting', { key: 'negotiationSecs', value: +b.dataset.s }); };
     const st = $('#start'); if (st) st.onclick = async () => { const r = await App.net.call('start'); if (!r.ok) toast(r.error); };
   }
@@ -2824,6 +3098,7 @@ input { font: inherit; }
     renderActionbar(v);
     aimEyes(v);
     processEvents(v.events);
+    coachState(v);
     renderTicker(v);
     reactToStatuses(v);
     if (v.over && !$('.end') && !App.ui.endPending) { App.ui.endPending = true; setTimeout(showEnd, 2200); }
@@ -2913,7 +3188,47 @@ input { font: inherit; }
       else if (p && (p.answered || []).includes(q.id) && p.waiting.length > 1) mark = `<span class="tick">✓</span>`;
       const mk = $('.mark', el); if (mk.innerHTML !== mark) mk.innerHTML = mark;
     }
+    fitCenter(pos, scale);
   }
+
+  // The cards in the middle must never sit under a player. On short screens (Safari's toolbars, a status
+  // banner, a big table) shrink the middle a little and nudge it up or down until every seat is clear.
+  function fitCenter(pos, scale) {
+    const ce = $('#center'), tb = $('#table'); if (!ce || !tb) return;
+    const W = tb.clientWidth, H = tb.clientHeight, T = tb.getBoundingClientRect();
+    // local extents (relative to the element's own centre, unscaled) of everything visible inside it
+    const extents = (el, s) => { const R = el.getBoundingClientRect(), mx = (R.left + R.right) / 2, my = (R.top + R.bottom) / 2; let l = 0, r = 0, t = 0, b = 0;
+      for (const ch of [el, ...el.querySelectorAll('*')]) { const q = ch.getBoundingClientRect(); if (!q.width || !q.height) continue; l = Math.min(l, (q.left - mx) / s); r = Math.max(r, (q.right - mx) / s); t = Math.min(t, (q.top - my) / s); b = Math.max(b, (q.bottom - my) / s); }
+      return { l, r, t, b }; };
+    const cur = new DOMMatrix(getComputedStyle(ce).transform).a || 1;
+    const C = extents(ce, cur);
+    const cx = ce.offsetLeft, cy = ce.offsetTop;
+    const seats = Object.keys(pos).map((id) => { const el = App.ui.seatEls[id]; if (!el) return null; const sc = new DOMMatrix(getComputedStyle(el).transform).a || scale; return { el, p: pos[id], e: extents(el, sc) }; }).filter(Boolean);
+    const clear = (s, dy, k) => { const l = cx + C.l * s, r = cx + C.r * s, t = cy + dy + C.t * s, b = cy + dy + C.b * s;
+      if (t < 0 || b > H) return false; const ss = scale * k;
+      return seats.every(({ p, e }) => p.x + e.r * ss + 3 <= l || p.x + e.l * ss - 3 >= r || p.y + e.b * ss + 3 <= t || p.y + e.t * ss - 3 >= b); };
+    const dys = [0]; for (let d = 4; d <= H / 2; d += 4) dys.push(d, -d);
+    let best = null;
+    outer: for (const k of [1, 0.9, 0.8, 0.7, 0.6]) for (let s = 1; s >= 0.55; s = Math.round((s - 0.05) * 100) / 100) for (const dy of dys) if (clear(s, dy, k)) { best = { s, dy, k }; break outer; }
+    if (!best) best = { s: 0.55, dy: 0, k: 0.6 };
+    if (best.k !== 1) for (const { el } of seats) el.style.setProperty('--s', (scale * best.k).toFixed(3));
+    const tr = best.s === 1 && best.dy === 0 ? '' : `translate(-50%, calc(-50% + ${best.dy}px)) scale(${best.s})`;
+    if (ce.style.transform !== tr) ce.style.transform = tr;
+    void T;
+  }
+
+  // Size the big title so its widest line ("One Crown" plus the crown) fits the screen exactly.
+  function fitWordmark() {
+    for (const h of $$('.wordmark')) {
+      h.style.fontSize = ''; const max = parseFloat(getComputedStyle(h).fontSize) || 80;
+      const avail = h.clientWidth; let wide = 0;
+      for (const line of h.children) wide = Math.max(wide, line.scrollWidth);
+      if (avail && wide) h.style.fontSize = Math.min(max, Math.floor(max * avail / wide * 0.98)) + 'px';
+    }
+  }
+  addEventListener('resize', () => requestAnimationFrame(fitWordmark));
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => fitWordmark());
+  { let q = 0; new MutationObserver(() => { if (q) return; q = requestAnimationFrame(() => { q = 0; if (document.querySelector('.wordmark:not([data-fit])')) { fitWordmark(); $$('.wordmark').forEach((h) => h.dataset.fit = '1'); } }); }).observe(document.getElementById('app') || document.body, { childList: true, subtree: true }); }
 
   function setGold(el, id, val, small) {
     const prev = App.ui.gold[id];
@@ -3003,8 +3318,8 @@ input { font: inherit; }
     let html, said;
     if (o.live && ci >= 0) {
       const nx = o.ids[ci + 1];
-      html = pill('Now', v.turnId, 'now') + '<i class="sep" aria-hidden="true"></i>' +
-        (nx ? pill('Next', nx, '') : `<span class="o end"><small>Next</small>${v.round < 4 ? 'Negotiation' : 'Game ends'}</span>`);
+      // last turn of the round: no second pill, just a quiet note of what comes next
+      html = pill('Now', v.turnId, 'now') + (nx ? '<i class="sep" aria-hidden="true"></i>' + pill('Next', nx, '') : `<span class="o-after">${v.round < 4 ? 'then negotiation' : 'last turn of the game'}</span>`);
       said = `Now: ${v.turnId === App.me ? 'you' : P(v.turnId).name}. Next: ${nx ? (nx === App.me ? 'you' : P(nx).name) : v.round < 4 ? 'negotiation' : 'game ends'}.`;
     } else {
       const [a, b] = o.ids;
@@ -3671,6 +3986,65 @@ input { font: inherit; }
       case 'gameOver': play(e.winner === App.me ? 'win' : 'crown'); break;
     }
   }
+  // ------------------------------------------------------------------ first-game guide
+  // The King talks a new player through their first game against bots: each phase the first time it
+  // comes up, and every card the first time anyone plays it. One tip at a time; tap "Got it" to move on.
+  const Coach = {
+    on: false, seen: new Set(), q: [], cur: null,
+    start() { this.on = true; this.seen = new Set(); this.q = []; this.cur = null; this.hide(); },
+    stop() { this.on = false; this.q = []; this.cur = null; this.hide(); },
+    say(key, html, card) {
+      if (!this.on || this.seen.has(key)) return; this.seen.add(key);
+      if (card) { this.q = this.q.filter((x) => !x.card); if (this.cur && this.cur.card) this.cur = null; }
+      this.q.push({ html, card }); if (!this.cur) this.next();
+    },
+    next() { this.cur = this.q.shift() || null; if (this.cur) this.show(this.cur.html); else this.hide(); },
+    show(html) {
+      let el = $('#coach');
+      if (!el) {
+        el = document.createElement('div'); el.id = 'coach'; el.className = 'coach'; el.setAttribute('role', 'status'); el.setAttribute('aria-live', 'polite');
+        el.innerHTML = `<div class="coach-fig fig">${figureSVG(true)}</div><div class="coach-body"><p></p><div class="coach-btns"><button class="btn small" data-ok>Got it</button><button class="coach-off" data-off>Turn off tips</button></div></div>`;
+        document.body.appendChild(el);
+        $('[data-ok]', el).onclick = () => this.next();
+        $('[data-off]', el).onclick = () => { this.stop(); store.set('guide', false); const s = App.net && App.net.save && App.net; if (s) { s.guided = false; } toast('Tips are off. You can turn the guide back on from the home screen.'); };
+      }
+      $('p', el).innerHTML = html;
+      // sit just under the game's header so Leave, sound, log and rules stay reachable
+      const hd = $('#phT') && $('#phT').closest('header, .hdr, .top, .bar'); const b = hd ? hd.getBoundingClientRect().bottom : 0;
+      el.style.top = b > 0 && b < innerHeight / 3 ? Math.round(b + 6) + 'px' : '';
+      requestAnimationFrame(() => el.classList.add('on'));
+    },
+    hide() { const el = $('#coach'); if (el) { el.classList.remove('on'); setTimeout(() => { if (!this.cur && el.parentNode) el.remove(); }, 300); } },
+  };
+  const cardLine = (key, option) => { const d = CARDS[key]; if (!d) return ''; const o = option && d.options ? d.options.find((x) => x.id === option) : null; return (o ? `${o.label}: ${o.text}` : d.text || (d.options ? d.options.map((x) => `${x.label}: ${x.text}`).join(' Or ') : '')); };
+  function coachEvent(e) {
+    if (!Coach.on) return;
+    const who = (id) => (id === App.me ? 'You' : esc((P(id) || {}).name || 'Someone'));
+    if (e.type === 'crown' && !e.from) Coach.say('crowned', e.to === App.me
+      ? '<b>You’re the King!</b> You hold crown cards and play up to three a turn. Stay the richest: the moment a noble has more gold than you, they take the crown.'
+      : `<b>${who(e.to)} is the first King.</b> You’re a noble: you hold noble cards and play up to two a turn. Get more gold than the King and the crown is yours.`);
+    else if (e.type === 'crown' && e.from) Coach.say('seized', `<b>The crown changes hands!</b> ${who(e.to)} ${e.to === App.me ? 'have' : 'has'} more gold than the King, so the crown and the crown cards go to them.`);
+    else if (e.type === 'play' && e.key && CARDS[e.key]) Coach.say('card:' + e.key, `<b>${who(e.pid)} ${e.pid === App.me ? 'play' : 'plays'} ${esc(CARDS[e.key].name)}.</b> ${esc(cardLine(e.key, e.option))}`, true);
+    else if (e.type === 'knight') Coach.say('knight', '<b>A card goes face down: a Knight?</b> Nobody can tell if it’s real. A real Knight blocks a betrayal; a bluff does nothing. You can do this too, with any card.');
+    else if (e.type === 'betray') Coach.say('betray', `<b>Betrayal!</b> ${who(e.pid)} ${e.pid === App.me ? 'turn' : 'turns'} on someone. It needs backing from the court, and a real Knight can block it.`);
+    else if (e.type === 'round' && e.round === 2) Coach.say('round2', '<b>Round two.</b> Play now goes the other way round the table, and from now on nobles can call a Betrayal.');
+    else if (e.type === 'round' && e.round === 4) Coach.say('round4', '<b>The final round.</b> No negotiation this time: whoever is King when the last turn ends wins.');
+    else if (e.type === 'gameOver') { Coach.say('over', '<b>That’s the game!</b> Whoever is King at the end wins. Fancy another? Next time you can switch the guide off on the home screen.'); store.set('guidedDone', true); }
+  }
+  function coachState(v) {
+    if (!Coach.on || !v) return;
+    const p = v.prompt; if (!p) return;
+    if (p.kind === 'crownDraw' && p.forMe) Coach.say('crownDraw', '<b>Welcome to court.</b> First, who’s King? Everyone turns over a card. Whoever finds the King card starts with the crown and 1000 gold; everyone else starts on 600. Tap your card to flip it.');
+    if (p.kind === 'turn' && v.turnId === App.me) Coach.say(v.kingId === App.me ? 'turnKing' : 'turnNoble', v.kingId === App.me
+      ? '<b>Your turn, Your Majesty.</b> Tap a crown card to read it, then play it. You can play up to three, then you draw three. Tap <b>End turn</b> when you’re done.'
+      : '<b>Your turn.</b> Tap a card to read it, then play it. You can play up to two, then you draw two. You can also put any card face down as a Knight to guard against betrayals.');
+    if (p.kind === 'negotiation') Coach.say('nego', '<b>Negotiation.</b> Between rounds everyone can talk, swap cards and give gold. With friends this happens out loud. Tap a player to deal, or <b>Ready</b> when you’re done.');
+    if (p.kind === 'support' && p.forMe) Coach.say('support', '<b>Do you back this betrayal?</b> It only succeeds with enough support. Back it if it helps you; decline if it doesn’t.');
+    if (p.kind === 'roll' && p.forMe) Coach.say('roll', '<b>Dice time.</b> Some cards are settled by a roll of the die. Tap to roll.');
+    if (p.kind === 'vote' && p.forMe) Coach.say('vote', '<b>A vote.</b> Pick an option. The most votes wins.');
+    if ((p.kind === 'choosePlayer' || p.kind === 'chooseOption' || p.kind === 'chooseCard') && p.forMe) Coach.say('choose', '<b>Your choice.</b> The card needs you to pick. Read the question at the top of the panel, then choose.');
+  }
+
   function processEvents(events) {
     const fresh = events.filter((e) => e.seq > App.lastSeq);
     if (!fresh.length) return;
@@ -3679,6 +4053,7 @@ input { font: inherit; }
     const tooOld = (e) => now() - e.t > 9000;
     for (const e of fresh) {
       if (tooOld(e) && e.type !== 'gameOver') continue;
+      coachEvent(e);
       const at = delay;
       const run = (fn) => setTimeout(fn, at);
       if (['gold', 'betray', 'flip', 'crown', 'bomb', 'banner', 'plague'].includes(e.type)) setTimeout(() => reactTo(e), at + (e.type === 'gold' ? 650 : 150));
@@ -4064,14 +4439,27 @@ input { font: inherit; }
 
   // ------------------------------------------------------------------ boot
   window.addEventListener('resize', () => { if (App.v && $('#game')) { const rl = $('#orderRail'); if (rl) rl.dataset.key = ''; renderOrder(App.v); renderSeats(App.v); renderHand(App.v); aimEyes(App.v); } });
+  // Keep the game's files on the phone: opens instantly next time, and solo works offline.
+  if (ONLINE && 'serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+    addEventListener('load', () => { navigator.serviceWorker.register('/sw.js').catch(() => {}); });
+  }
+  // Safari keeps a frozen copy of the page for the Back button. When it brings one back, check with the
+  // server again instead of showing a table we may already have left.
+  addEventListener('pageshow', (e) => {
+    if (!e.persisted || App.mode !== 'online') return;
+    const sess = store.get('session');
+    if (!sess) { history.replaceState(null, '', location.pathname); App.go('home'); return; }
+    if (App.net && App.net.rejoin) App.net.rejoin(sess);
+  });
   function boot() {
     const sess = store.get('session');
     if (ONLINE && sess) {
       App.mode = 'online'; App.net = App.onlineNet = new OnlineNet();
       App.screen = 'connecting';
       App.net.rejoin(sess).then((r) => { if (!r.ok) renderHome(); });
-      $('#app').innerHTML = '<main class="home"><div class="mast"><h1 class="wordmark display"><span>Rejoining</span></h1></div></main>';
-      setTimeout(() => { if (App.screen === 'connecting') { store.del('session'); App.go('home'); } }, 6000);
+      $('#app').innerHTML = '<main class="home"><div class="mast"><h1 class="wordmark display"><span>Rejoining</span></h1><p class="tag">Taking you back to your table…</p><button class="btn ghost" id="giveUp" hidden style="margin-top:22px">Back to the start</button></div></main>';
+      // a sleeping server can take a while; after a bit, offer a way out instead of throwing the seat away
+      setTimeout(() => { const b = $('#giveUp'); if (b && App.screen === 'connecting') { b.hidden = false; b.onclick = () => { store.del('session'); App.go('home'); }; } }, 8000);
     } else App.go('home');
   }
   boot();

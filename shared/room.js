@@ -18,7 +18,7 @@
       this.spectators = []; // {id, name, token, connected, seatNext}
       this.hostId = null;
       this.game = null;
-      this.settings = { negotiationSecs: 120 };
+      this.settings = { negotiationSecs: 120, botLevel: 'normal' };
       this.botDelay = opts.botDelay || [700, 1800];
       this.timeScale = opts.timeScale || 1;
       this.onChange = opts.onChange || (() => {});
@@ -56,8 +56,7 @@
       clearTimeout(m._grace);
       if (this.game && !this.game.over) {
         m.bot = true; m.standIn = s.id; m.token = null; m.connected = true; m.left = false;
-        const gp = this.game.P(m.id); gp.bot = true; gp.connected = true;
-        this.game.say(`${m.name} steps away to watch. A bot plays their seat.`, 'dim');
+        this.game.setBot(m.id, true, `${m.name} steps away to watch. A bot plays their seat.`);
         this._lastPromptId = null; // let the bot answer anything it's waiting on
       } else {
         this.members = this.members.filter((x) => x !== m);
@@ -126,7 +125,11 @@
       this.changed();
       return { ok: true };
     }
-    setSetting(k, v) { if (k === 'negotiationSecs' && [30, 60, 90, 120].includes(v)) this.settings.negotiationSecs = v; this.changed(); }
+    setSetting(k, v) {
+      if (k === 'negotiationSecs' && [30, 60, 90, 120].includes(v)) this.settings.negotiationSecs = v;
+      if (k === 'botLevel' && OKOC.BOT_LEVELS.includes(v)) this.settings.botLevel = v;
+      this.changed();
+    }
 
     start() {
       if (this.game) return { ok: false, error: 'Already started' };
@@ -191,7 +194,7 @@
               if (g.prompt !== p) return;
               // now and then a bot noble proposes a card swap to a human noble, so negotiation feels alive
               const humans = g.players.filter((q) => !q.bot && q.connected && q.id !== g.kingId);
-              if (pid !== g.kingId && humans.length && Math.random() < 0.35) {
+              if (pid !== g.kingId && humans.length && Math.random() < (this.settings.botLevel === 'easy' ? 0.15 : 0.35)) {
                 const to = humans[Math.floor(Math.random() * humans.length)]; const c = pl.hand[Math.floor(Math.random() * pl.hand.length)];
                 if (c) g.act(pid, { type: 'offer', to: to.id, uid: c.uid });
               }
@@ -202,7 +205,7 @@
           const delay = (!pl.connected && !pl.bot) ? 2500 : (p.kind === 'roll' || p.kind === 'crownDraw' ? lo * 0.6 : lo) + Math.random() * (hi - lo);
           this._botTimers.push(setTimeout(() => {
             if (g.prompt !== p || (pid in p.answers && p.kind !== 'negotiation')) return;
-            const ans = pl.bot ? OKOC.botAnswer(g, pid, p) : g.defaultAnswer(pid, p);
+            const ans = pl.bot ? OKOC.botAnswer(g, pid, p, this.settings.botLevel) : g.defaultAnswer(pid, p);
             const r = g.act(pid, { type: 'answer', promptId: p.id, value: ans });
             if (!r.ok) g.act(pid, { type: 'answer', promptId: p.id, value: p.kind === 'turn' ? { action: 'end' } : g.defaultAnswer(pid, p) });
             this.changed();
@@ -213,12 +216,39 @@
           for (const m of this.members) if (m.bot) {
             this._botTimers.push(setTimeout(() => {
               if (g.prompt !== p) return;
-              const a = OKOC.botSpontaneous(g, m.id);
+              const a = OKOC.botSpontaneous(g, m.id, this.settings.botLevel);
               if (a) { const r = g.act(m.id, a); if (r.ok) this.changed(); }
             }, hi + Math.random() * hi * 2));
           }
         }
       }
+    }
+
+    // Everything needed to bring this table back after a server restart (the game is rebuilt by replaying its journal).
+    snapshot() {
+      const keep = (o, ks) => Object.fromEntries(ks.filter((k) => o[k] !== undefined).map((k) => [k, o[k]]));
+      const g = this.game;
+      return {
+        v: 1, at: Date.now(), code: this.code, hostId: this.hostId, settings: this.settings, games: this.games || 0, idSeq: this.idSeq,
+        members: this.members.map((m) => keep(m, ['id', 'name', 'bot', 'token', 'color', 'standIn', 'left'])),
+        spectators: this.spectators.map((s) => keep(s, ['id', 'name', 'token', 'seatNext'])),
+        game: g ? { players: g.initPlayers, opts: g.opts, journal: g.journal, digest: g.digest() } : null,
+      };
+    }
+    static restore(snap, opts = {}) {
+      if (!snap || snap.v !== 1 || !snap.code) return null;
+      const r = new Room(snap.code, opts);
+      r.hostId = snap.hostId; r.settings = Object.assign(r.settings, snap.settings || {}); r.games = snap.games || 0; r.idSeq = snap.idSeq || 0;
+      // everyone counts as here for now; the server marks anyone who doesn't come back as disconnected
+      r.members = (snap.members || []).map((m) => Object.assign({}, m, { connected: true }));
+      r.spectators = (snap.spectators || []).map((s) => Object.assign({}, s, { connected: true, spectator: true }));
+      if (snap.game) {
+        let g = null; try { g = OKOC.Game.replay(snap.game); } catch (e) { g = null; }
+        if (!g || g.digest() !== snap.game.digest) return null; // the replay didn't come out identical: don't guess
+        for (const m of r.members) { const gp = g.P(m.id); if (gp) gp.connected = true; }
+        r.game = g;
+      }
+      return r;
     }
 
     lobbyView(forId) {
