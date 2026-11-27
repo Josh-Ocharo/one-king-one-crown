@@ -24,11 +24,12 @@
   const buzz = (p) => {
     if (!FX.haptics) return;
     try {
-      if (navigator.vibrate) { navigator.vibrate(p); return; }
-      const pulses = Array.isArray(p) ? Math.ceil(p.length / 2) : 1; let t = 0;
-      for (let k = 0; k < Math.min(pulses, 3); k++) { setTimeout(iosTap, t); t += 110; }
+      if (navigator.vibrate) navigator.vibrate(p);
     } catch (e) {}
   };
+  // iPhone: Safari only allows the switch tap inside a real tap, so it can't buzz for other players' moves.
+  // Give a light tap when you press a button or a card instead.
+  if (!navigator.vibrate) addEventListener('click', (e) => { if (FX.haptics && e.isTrusted && e.target.closest && e.target.closest('button, .card, [role="button"], a.btn')) iosTap(); }, { capture: true, passive: true });
   function audio() {
     if (!FX.sound) return null;
     try {
@@ -38,7 +39,9 @@
     } catch (e) { return null; }
   }
   // browsers only allow sound after a tap: wake the audio on the first one
-  ['pointerdown', 'keydown'].forEach((ev) => addEventListener(ev, () => { if (FX.sound) audio(); }, { once: true, passive: true }));
+  // (on every tap, not just the first: iPhones pause it after calls, Siri or switching apps)
+  ['pointerdown', 'keydown', 'touchend'].forEach((ev) => addEventListener(ev, () => { if (FX.sound && (!FX.ctx || FX.ctx.state !== 'running')) audio(); }, { passive: true, capture: true }));
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && FX.ctx && FX.ctx.state !== 'running') FX.ctx.resume().catch(() => {}); });
   function tone(freq, start, dur, { type = 'sine', vol = 0.25, to = null, attack = 0.005 } = {}) {
     const a = audio(); if (!a) return; const t = a.currentTime + start;
     const o = a.createOscillator(), g = a.createGain(); o.type = type; o.frequency.setValueAtTime(freq, t); if (to) o.frequency.exponentialRampToValueAtTime(to, t + dur);
@@ -74,7 +77,7 @@
     $$('.fx-modal').forEach((x) => x.remove());
     const row = (k, label, sub) => `<label class="fx-row"><span><b>${label}</b><small>${sub}</small></span><input type="checkbox" role="switch" data-fx="${k}" ${FX[k] ? 'checked' : ''}></label>`;
     const el = document.createElement('div'); el.className = 'fx-modal'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Sound and vibration');
-    el.innerHTML = `<div class="fx-panel"><h2>Sound & vibration</h2>${row('sound', 'Sound effects', 'Coins, cards, the crown and betrayals.')}${row('haptics', 'Vibration', navigator.vibrate ? 'Little buzzes for your turn and big moments.' : 'On iPhone this works in Safari on iOS 18 or later.')}<button class="btn wide" data-x>Done</button></div>`;
+    el.innerHTML = `<div class="fx-panel"><h2>Sound & vibration</h2>${row('sound', 'Sound effects', /iPhone|iPad/.test(navigator.userAgent) ? 'Coins, cards, the crown and betrayals. Silent mode on an iPhone mutes them.' : 'Coins, cards, the crown and betrayals.')}${row('haptics', 'Vibration', navigator.vibrate ? 'Little buzzes for your turn and big moments.' : 'On iPhone: a light tap when you press buttons (iOS 18+). iPhones don\'t let websites vibrate for other players\' moves.')}<button class="btn wide" data-x>Done</button></div>`;
     const close = () => { el.remove(); removeEventListener('keydown', onKey); };
     const onKey = (e) => { if (e.key === 'Escape') close(); };
     el.onclick = (e) => { if (e.target === el) close(); };
@@ -604,6 +607,33 @@
       else if (p && (p.answered || []).includes(q.id) && p.waiting.length > 1) mark = `<span class="tick">✓</span>`;
       const mk = $('.mark', el); if (mk.innerHTML !== mark) mk.innerHTML = mark;
     }
+    fitCenter(pos, scale);
+  }
+
+  // The cards in the middle must never sit under a player. On short screens (Safari's toolbars, a status
+  // banner, a big table) shrink the middle a little and nudge it up or down until every seat is clear.
+  function fitCenter(pos, scale) {
+    const ce = $('#center'), tb = $('#table'); if (!ce || !tb) return;
+    const W = tb.clientWidth, H = tb.clientHeight, T = tb.getBoundingClientRect();
+    // local extents (relative to the element's own centre, unscaled) of everything visible inside it
+    const extents = (el, s) => { const R = el.getBoundingClientRect(), mx = (R.left + R.right) / 2, my = (R.top + R.bottom) / 2; let l = 0, r = 0, t = 0, b = 0;
+      for (const ch of [el, ...el.querySelectorAll('*')]) { const q = ch.getBoundingClientRect(); if (!q.width || !q.height) continue; l = Math.min(l, (q.left - mx) / s); r = Math.max(r, (q.right - mx) / s); t = Math.min(t, (q.top - my) / s); b = Math.max(b, (q.bottom - my) / s); }
+      return { l, r, t, b }; };
+    const cur = new DOMMatrix(getComputedStyle(ce).transform).a || 1;
+    const C = extents(ce, cur);
+    const cx = ce.offsetLeft, cy = ce.offsetTop;
+    const seats = Object.keys(pos).map((id) => { const el = App.ui.seatEls[id]; if (!el) return null; const sc = new DOMMatrix(getComputedStyle(el).transform).a || scale; return { el, p: pos[id], e: extents(el, sc) }; }).filter(Boolean);
+    const clear = (s, dy, k) => { const l = cx + C.l * s, r = cx + C.r * s, t = cy + dy + C.t * s, b = cy + dy + C.b * s;
+      if (t < 0 || b > H) return false; const ss = scale * k;
+      return seats.every(({ p, e }) => p.x + e.r * ss + 3 <= l || p.x + e.l * ss - 3 >= r || p.y + e.b * ss + 3 <= t || p.y + e.t * ss - 3 >= b); };
+    const dys = [0]; for (let d = 4; d <= H / 2; d += 4) dys.push(d, -d);
+    let best = null;
+    outer: for (const k of [1, 0.9, 0.8, 0.7, 0.6]) for (let s = 1; s >= 0.55; s = Math.round((s - 0.05) * 100) / 100) for (const dy of dys) if (clear(s, dy, k)) { best = { s, dy, k }; break outer; }
+    if (!best) best = { s: 0.55, dy: 0, k: 0.6 };
+    if (best.k !== 1) for (const { el } of seats) el.style.setProperty('--s', (scale * best.k).toFixed(3));
+    const tr = best.s === 1 && best.dy === 0 ? '' : `translate(-50%, calc(-50% + ${best.dy}px)) scale(${best.s})`;
+    if (ce.style.transform !== tr) ce.style.transform = tr;
+    void T;
   }
 
   function setGold(el, id, val, small) {
@@ -694,8 +724,8 @@
     let html, said;
     if (o.live && ci >= 0) {
       const nx = o.ids[ci + 1];
-      html = pill('Now', v.turnId, 'now') + '<i class="sep" aria-hidden="true"></i>' +
-        (nx ? pill('Next', nx, '') : `<span class="o end"><small>Next</small>${v.round < 4 ? 'Negotiation' : 'Game ends'}</span>`);
+      // last turn of the round: no second pill, just a quiet note of what comes next
+      html = pill('Now', v.turnId, 'now') + (nx ? '<i class="sep" aria-hidden="true"></i>' + pill('Next', nx, '') : `<span class="o-after">${v.round < 4 ? 'then negotiation' : 'last turn of the game'}</span>`);
       said = `Now: ${v.turnId === App.me ? 'you' : P(v.turnId).name}. Next: ${nx ? (nx === App.me ? 'you' : P(nx).name) : v.round < 4 ? 'negotiation' : 'game ends'}.`;
     } else {
       const [a, b] = o.ids;
