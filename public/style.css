@@ -733,3 +733,23 @@ img, svg, video, canvas { max-width: 100%; }
 /* title lines take their natural width (so they can be measured), and start small so nothing is ever cropped before fitting */
 .wordmark { font-size: clamp(30px, 10vw, 60px); }
 .wordmark > span, .wordmark .row2 { width: max-content; max-width: none; }
+/* quick reactions */
+.me .react-btn { flex: none; width: 44px; height: 44px; border-radius: 50%; border: 2px solid var(--ink); background: var(--card); color: var(--ink); display: grid; place-items: center; margin-left: auto; }
+.me .react-btn + .gold { margin-left: 0; }
+.me .react-btn:active { transform: scale(.94); }
+.react-pop { position: fixed; left: 50%; z-index: 48; width: min(360px, calc(100vw - 20px)); display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; padding: 10px; border-radius: 18px; background: var(--ink); box-shadow: 0 10px 30px rgba(0,0,0,.3); transform: translate(-50%, 8px); opacity: 0; transition: transform .2s var(--ease), opacity .2s; }
+.react-pop.on { transform: translate(-50%, 0); opacity: 1; }
+.react-pop button { min-height: 44px; border-radius: 12px; background: var(--card); color: var(--ink); font-weight: 900; font-size: 14px; }
+.react-pop button.emo { font-size: 22px; }
+.react-bubble { position: fixed; z-index: 47; transform: translate(-50%, 6px) scale(.8); opacity: 0; pointer-events: none; padding: 7px 12px; border-radius: 14px; background: var(--ink); color: var(--card); font-weight: 900; font-size: 15px; white-space: nowrap; box-shadow: 0 6px 16px rgba(0,0,0,.25); transition: transform .25s var(--ease), opacity .2s; }
+.react-bubble.emo { font-size: 26px; padding: 4px 10px; }
+.react-bubble::after { content: ''; position: absolute; left: 50%; bottom: -6px; width: 12px; height: 12px; background: inherit; transform: translateX(-50%) rotate(45deg); border-radius: 2px; }
+.react-bubble.on { transform: translate(-50%, 0) scale(1); opacity: 1; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) { .react-pop, .react-bubble { transition: opacity .2s; } }
+.me .react-btn[hidden] { display: none; }
+/* own panel: the name gets all the spare room; the reaction button sits between it and the gold */
+.me .who { flex: 1 1 auto; }
+.me .react-btn { margin-left: 0; }
+@media (max-width: 360px) { .me { gap: 8px; } .me .react-btn { width: 40px; height: 40px; } .me .gold .v { font-size: 26px; } }
+@media (max-width: 400px) { .me .gold .bar { width: 76px; } }

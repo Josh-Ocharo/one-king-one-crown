@@ -3,6 +3,30 @@
   'use strict';
   const { CARDS, ROUND_NAMES } = window.OKOC;
   const ONLINE = typeof window.io === 'function';
+
+  // ------------------------------------------------------------------ error reports
+  // If something breaks in a player's browser, send one line to the server so it shows up in Render's logs
+  // ("client-error"). Only what broke, where, and the kind of device: no names, codes or game details.
+  if (ONLINE) {
+    const VER = (/[?&]v=(\w+)/.exec((document.currentScript || {}).src || '') || [])[1] || '';
+    const ua = navigator.userAgent;
+    const dev = (/iPhone/.test(ua) ? 'iPhone' : /iPad|Macintosh.*Mobile/.test(ua) ? 'iPad' : /Android/.test(ua) ? 'Android' : /Mac/.test(ua) ? 'Mac' : /Windows/.test(ua) ? 'Windows' : 'Other')
+      + ' ' + (/Edg/.test(ua) ? 'Edge' : /CriOS|Chrome/.test(ua) ? 'Chrome' : /FxiOS|Firefox/.test(ua) ? 'Firefox' : /Safari/.test(ua) ? 'Safari' : 'browser')
+      + ((/OS (\d+)_/.exec(ua) || /Android (\d+)/.exec(ua) || [])[1] ? ' ' + (/OS (\d+)_/.exec(ua) || /Android (\d+)/.exec(ua))[1] : '');
+    const sent = new Set(); let count = 0;
+    const report = (msg, at) => {
+      msg = String(msg || '').slice(0, 240);
+      if (!msg || /^Script error\.?$/.test(msg) || /ResizeObserver loop/.test(msg)) return; // noise browsers make on their own
+      const key = msg + '|' + at; if (sent.has(key) || count >= 8) return; sent.add(key); count++;
+      const body = JSON.stringify({ msg, at, dev, v: VER, screen: (window.App && App.screen) || '', phase: (window.App && App.v && App.v.phase) || '' });
+      try { if (!(navigator.sendBeacon && navigator.sendBeacon('/api/err', body))) fetch('/api/err', { method: 'POST', body, keepalive: true }).catch(() => {}); } catch (e) {}
+    };
+    addEventListener('error', (e) => {
+      if (!e.filename || new URL(e.filename, location.href).origin !== location.origin) return; // browser extensions and other sites
+      report(e.message, `${e.filename.split('/').pop().split('?')[0]}:${e.lineno}:${e.colno}`);
+    });
+    addEventListener('unhandledrejection', (e) => { const r = e.reason; report(r && (r.message || String(r)), r && r.stack ? (/\/([\w.-]+\.js)[^:]*:(\d+):(\d+)/.exec(r.stack) || []).slice(1).join(':') : ''); });
+  }
   const $ = (s, el = document) => el.querySelector(s);
   const $$ = (s, el = document) => Array.from(el.querySelectorAll(s));
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -113,6 +137,7 @@
   const dirSVG = () => `<svg class="dirsvg" viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-2.05-4.95" fill="none" stroke="#000" stroke-width="2.6" stroke-linecap="round"/><path d="M14 4.5l4.6 1.9-1.6 4.7" fill="none" stroke="#000" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
   const glassSVG = () => `<svg class="glass" viewBox="0 0 34 46"><path d="M3 2h28M3 44h28M6 2c0 14 22 14 22 21S6 30 6 44M28 2c0 14-22 14-22 21s22 7 22 21" fill="none" stroke="#000" stroke-width="3" stroke-linecap="round"/><path d="M11 39c3-4 9-4 12 0z" fill="#000"/></svg>`;
   const ICON = {
+    react: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/><path d="M9 10.5h.01M15 10.5h.01"/></svg>',
     logbook: '<svg viewBox="0 0 24 24"><path d="M5 4h11l3 3v13H5z" fill="none" stroke="#000" stroke-width="2.2" stroke-linejoin="round"/><path d="M8.5 10h7M8.5 14h7M8.5 18h4" stroke="#000" stroke-width="2.2" stroke-linecap="round"/></svg>',
     book: '<svg viewBox="0 0 24 24"><path d="M12 6c-2.5-2-6-2-8-1v14c2-1 5.5-1 8 1 2.5-2 6-2 8-1V5c-2-1-5.5-1-8 1zM12 6v14" fill="none" stroke="#000" stroke-width="2.2" stroke-linejoin="round"/></svg>',
     close: '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" stroke="#000" stroke-width="2.6" stroke-linecap="round"/></svg>',
@@ -197,6 +222,7 @@
     constructor() {
       this.s = window.io({ transports: ['websocket', 'polling'] });
       this.s.on('state', (v) => App.onState(v));
+      this.s.on('react', (x) => showReaction(x));
       // a sealed copy of the table, kept in case the server restarts (only the server can open it)
       this.s.on('snap', (x) => { if (!x || !x.code || !x.blob) return; store.set('snap', { code: x.code, blob: x.blob });
         if (x.restarting) { this.restarting = true; const p = pill(); p.textContent = 'The server is updating. Your game will carry on in a moment.'; p.className = 'on'; } });
@@ -333,6 +359,7 @@
 
   App.go = function (screen) {
     App.screen = screen;
+    if (screen !== 'game') { closeReactions(); $$('.react-bubble').forEach((b) => b.remove()); }
     if (screen !== 'game') Coach.hide();
     closeSheet(true); $('#fx').innerHTML = ''; $('.end') && $('.end').remove();
     if (screen === 'home') renderHome();
@@ -550,6 +577,7 @@
           <div class="fig" id="meFig"></div>
           <div class="who"><div class="nm" id="meName"></div><div class="role" id="meRole"></div></div>
           <div class="my-knights" id="myKnights"></div>
+          <button class="react-btn" id="reactBtn" aria-label="Send a reaction" aria-haspopup="true" hidden>${ICON.react}</button>
           <div class="gold"><div class="v num" id="meGold"></div><div class="bar"><i id="meGoldBar"></i></div></div>
         </div>
         <div class="actionbar" id="actionbar"></div>
@@ -600,6 +628,7 @@
     startBlinking();
     startTicker();
     watchTable();
+    $('#reactBtn').onclick = () => ($('#reactPop') ? closeReactions() : openReactions());
   }
 
   // ------------------------------------------------------------------ game render
@@ -813,6 +842,7 @@
   }
 
   function renderMe(v) {
+    const rb = $('#reactBtn'); if (rb) rb.hidden = !canReact();
     const me = P(App.me); if (!me) return;
     const isK = me.id === v.kingId;
     const f = $('#meFig');
@@ -1521,6 +1551,47 @@
       case 'gameOver': play(e.winner === App.me ? 'win' : 'crown'); break;
     }
   }
+  // ------------------------------------------------------------------ quick reactions
+  // For friends playing apart: a fixed set of reactions (nothing typed), shown as a bubble over the sender.
+  const REACTIONS = [['deal', 'Deal?'], ['yes', 'Deal!'], ['no', 'No deal'], ['trust', 'Trust me'], ['liar', 'Liar!'], ['eyes', '👀'], ['laugh', '😂'], ['crown', '👑']];
+  const REACT_LABEL = Object.fromEntries(REACTIONS);
+  function canReact() { return App.mode === 'online' && App.v && App.v.players && App.v.players.some((p) => p.id === App.me) && !(App.lobby && App.lobby.spectating); }
+  function openReactions() {
+    closeReactions();
+    const pop = document.createElement('div'); pop.className = 'react-pop'; pop.id = 'reactPop'; pop.setAttribute('role', 'menu'); pop.setAttribute('aria-label', 'Reactions');
+    pop.innerHTML = REACTIONS.map(([k, t]) => `<button role="menuitem" data-r="${k}" class="${t.length <= 2 ? 'emo' : ''}">${t}</button>`).join('');
+    document.body.appendChild(pop);
+    const b = $('#reactBtn').getBoundingClientRect();
+    pop.style.bottom = Math.round(innerHeight - b.top + 8) + 'px';
+    requestAnimationFrame(() => pop.classList.add('on'));
+    pop.onclick = async (e) => {
+      const t = e.target.closest('[data-r]'); if (!t) return;
+      closeReactions();
+      const r = await App.net.call('react', { r: t.dataset.r });
+      if (r && !r.ok && r.error === 'Slow down') toast('One reaction at a time.');
+    };
+    setTimeout(() => addEventListener('pointerdown', outside, true), 0);
+  }
+  function outside(e) { if (!e.target.closest('#reactPop, #reactBtn')) closeReactions(); }
+  function closeReactions() { removeEventListener('pointerdown', outside, true); const p = $('#reactPop'); if (p) p.remove(); }
+  function showReaction({ pid, r } = {}) {
+    if (!REACT_LABEL[r] || App.screen !== 'game') return;
+    const anchor = pid === App.me ? $('#meFig') : App.ui.seatEls && App.ui.seatEls[pid] && $('.fig', App.ui.seatEls[pid]);
+    if (!anchor) return;
+    const old = document.querySelector(`.react-bubble[data-pid="${pid}"]`); if (old) old.remove();
+    const el = document.createElement('div'); el.className = 'react-bubble' + (REACT_LABEL[r].length <= 2 ? ' emo' : ''); el.dataset.pid = pid; el.textContent = REACT_LABEL[r];
+    document.body.appendChild(el);
+    const a = anchor.getBoundingClientRect();
+    el.style.left = Math.round(Math.min(innerWidth - el.offsetWidth / 2 - 6, Math.max(el.offsetWidth / 2 + 6, a.left + a.width / 2))) + 'px';
+    el.style.top = Math.round(Math.max(6, a.top - el.offsetHeight - 6)) + 'px';
+    requestAnimationFrame(() => el.classList.add('on'));
+    setTimeout(() => { el.classList.remove('on'); setTimeout(() => el.remove(), 300); }, 2800);
+    const who = pid === App.me ? 'You' : ((P(pid) || {}).name || 'Someone');
+    const live = $('#reactLive') || document.body.appendChild(Object.assign(document.createElement('div'), { id: 'reactLive', className: 'sr-only' }));
+    live.setAttribute('aria-live', 'polite'); live.textContent = `${who}: ${REACT_LABEL[r]}`;
+    if (pid !== App.me) play('tick');
+  }
+
   // ------------------------------------------------------------------ first-game guide
   // The King talks a new player through their first game against bots: each phase the first time it
   // comes up, and every card the first time anyone plays it. One tip at a time; tap "Got it" to move on.

@@ -63,6 +63,7 @@ const ipOf = (h, fallback) => { const x = BEHIND_CDN && h && (h['true-client-ip'
 const conns = new Map();                 // ip -> open connection count
 const roomOwner = new Map();             // room code -> ip that created it
 const windows = new Map();               // `${kind}:${ip}` -> { n, t }
+const REACTIONS = ['deal', 'yes', 'no', 'trust', 'liar', 'eyes', 'laugh', 'crown'];
 function overLimit(kind, ip, max, ms = 60000) {
   const k = kind + ':' + ip, now = Date.now(); let w = windows.get(k);
   if (!w || now - w.t > ms) { w = { n: 0, t: now }; windows.set(k, w); }
@@ -82,6 +83,16 @@ app.use((req, res, next) => {
 app.get('/robots.txt', (req, res) => res.type('text/plain').send(`User-agent: *\nAllow: /\n${PUBLIC_URL ? `Sitemap: ${PUBLIC_URL}/sitemap.xml\n` : ''}`));
 app.get('/sitemap.xml', (req, res) => res.type('application/xml').send(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>${PUBLIC_URL || ''}/</loc><changefreq>weekly</changefreq></url></urlset>\n`));
 app.get('/healthz', (req, res) => res.json({ ok: true, rooms: rooms.size }));
+// Error reports from players' browsers, written to the log as one line each (read them in Render → Logs,
+// search "client-error"). Nothing personal: no names, codes, IPs or game state; just what broke and where.
+app.post('/api/err', express.text({ type: '*/*', limit: '4kb' }), (req, res) => {
+  res.status(204).end();
+  if (overLimit('err', ipOf(req.headers, req.socket.remoteAddress), 20)) return;
+  let e; try { e = JSON.parse(req.body || '{}'); } catch (x) { return; }
+  const clean = (s, n) => String(s == null ? '' : s).replace(/[\r\n\t]+/g, ' ').replace(/[^\x20-\x7E\u00A0-\uFFFF]/g, '').slice(0, n);
+  const msg = clean(e.msg, 240); if (!msg) return;
+  console.log(`[client-error] ${clean(e.dev, 40)} · ${clean(e.screen, 20)}${e.phase ? '/' + clean(e.phase, 20) : ''} · ${msg}${e.at ? ' @ ' + clean(e.at, 80) : ''} · v${clean(e.v, 8)}`);
+});
 
 app.use('/shared', express.static(path.join(__dirname, 'shared'), { setHeaders: (res) => res.setHeader('Cache-Control', 'no-cache') }));
 app.use(express.static(path.join(__dirname, 'public'), { setHeaders: (res) => res.setHeader('Cache-Control', 'no-cache') }));
@@ -260,6 +271,18 @@ io.on('connection', (socket) => {
   socket.on('rematch', hostOnly((room) => { room.restart(); }));
   socket.on('endGame', hostOnly((room) => room.endGame()));
   socket.on('act', withRoom((room, a) => (socket.data.pid ? room.act(socket.data.pid, a) : { ok: false, error: 'Watching only' })));
+  // Quick reactions ("Deal?", "Liar!", 👀…): a fixed list, so nothing can be typed; seated players only;
+  // at most one every 1.5 seconds per player. Shown to everyone at the table, never stored.
+  socket.on('react', withRoom((room, p) => {
+    const pid = socket.data.pid, g = room.game;
+    if (!pid || !g || !g.P(pid) || !room.members.some((m) => m.id === pid && !m.bot)) return { ok: false, error: 'Players only' };
+    if (!REACTIONS.includes(p.r)) return { ok: false, error: 'Unknown reaction' };
+    const now = Date.now(); room._reactAt = room._reactAt || {};
+    if (now - (room._reactAt[pid] || 0) < 1500) return { ok: false, error: 'Slow down' };
+    room._reactAt[pid] = now;
+    for (const s of roomSockets(room.code)) s.emit('react', { pid, r: p.r });
+    return { ok: true };
+  }));
   // step out of the game to watch; a bot takes the seat until the next game
   socket.on('watch', withRoom((room) => {
     const old = socket.data.pid; const s = room.watch(old); if (!s) return { ok: false, error: 'You can’t watch from here' };
