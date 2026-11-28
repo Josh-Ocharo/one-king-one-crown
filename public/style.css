@@ -730,3 +730,6 @@ img, svg, video, canvas { max-width: 100%; }
 .guide-toggle { margin: 0; }
 @media (prefers-reduced-motion: reduce) { .coach { transition: opacity .2s; transform: translate(-50%, 0); } }
 .nego { transition: transform .35s var(--ease); }
+/* title lines take their natural width (so they can be measured), and start small so nothing is ever cropped before fitting */
+.wordmark { font-size: clamp(30px, 10vw, 60px); }
+.wordmark > span, .wordmark .row2 { width: max-content; max-width: none; }

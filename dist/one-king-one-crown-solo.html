@@ -761,6 +761,9 @@ img, svg, video, canvas { max-width: 100%; }
 .guide-toggle { margin: 0; }
 @media (prefers-reduced-motion: reduce) { .coach { transition: opacity .2s; transform: translate(-50%, 0); } }
 .nego { transition: transform .35s var(--ease); }
+/* title lines take their natural width (so they can be measured), and start small so nothing is ever cropped before fitting */
+.wordmark { font-size: clamp(30px, 10vw, 60px); }
+.wordmark > span, .wordmark .row2 { width: max-content; max-width: none; }
 
 </style>
 </head>
@@ -3268,6 +3271,26 @@ img, svg, video, canvas { max-width: 100%; }
     }
     if (seatK !== 1) for (const { el } of seats) el.style.setProperty('--s', (scale * seatK).toFixed(3));
   }
+
+  // The big title (and the room code in the lobby) is sized so its widest line, "One Crown" plus the crown,
+  // fits the screen exactly. Re-fitted when the page's font finishes loading (it's much wider than the
+  // stand-in font), when the screen size changes, and whenever a screen with a title appears.
+  function fitWordmark() {
+    for (const h of $$('.wordmark')) {
+      const avail = h.clientWidth; if (!avail) continue;
+      const cur = parseFloat(getComputedStyle(h).fontSize) || 60;
+      let wide = 0; for (const line of h.children) wide = Math.max(wide, line.getBoundingClientRect().width);
+      if (!wide) continue;
+      const size = Math.max(24, Math.min(92, Math.floor(cur * avail / wide * 0.97)));
+      if (Math.abs(size - cur) >= 1) h.style.fontSize = size + 'px';
+    }
+  }
+  addEventListener('resize', () => requestAnimationFrame(fitWordmark));
+  if (document.fonts) {
+    document.fonts.addEventListener && document.fonts.addEventListener('loadingdone', () => requestAnimationFrame(fitWordmark));
+    if (document.fonts.ready) document.fonts.ready.then(() => requestAnimationFrame(fitWordmark));
+  }
+  { let q = 0; new MutationObserver(() => { if (q) return; q = requestAnimationFrame(() => { q = 0; if (document.querySelector('.wordmark:not([data-fit])')) { $$('.wordmark').forEach((h) => { h.dataset.fit = '1'; }); fitWordmark(); } }); }).observe(document.getElementById('app') || document.body, { childList: true, subtree: true }); }
 
   function setGold(el, id, val, small) {
     const prev = App.ui.gold[id];
