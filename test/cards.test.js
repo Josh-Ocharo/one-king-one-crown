@@ -9,6 +9,14 @@ test('Allies: picked noble chooses you gain 100', () => { const g = table([600, 
 test('Allies: picked noble chooses you lose 200', () => { const g = table([600, 600, 600, 600]); play(g, 'p1', 'allies', { answer: (p) => (p.kind === 'choosePlayer' ? 'p2' : 'lose') }); eq(golds(g), [600, 400, 600, 600]); });
 test('Sub Rosa: can spy on the King\'s noble hand', () => { const g = table([600, 600, 600, 600]); g.P('p0').hand = [card('wrath')]; play(g, 'p1', 'subRosa', { answer: (p) => (p.kind === 'choosePlayer' ? (ok(p.options.includes('p0'), 'king targetable'), 'p0') : undefined), dice: [5] }); eq(g.P('p0').hand.length, 0); });
 test('Beggar\'s Blessing: nobles ≤300 gain 200, King excluded', () => { const g = table([100, 300, 400, 0, 301 > 300 ? 500 : 0]); play(g, 'p1', 'beggarsBlessing'); eq(golds(g), [100, 500, 400, 200, 500]); });
+test('Bad Blood: you can only pick two OTHER nobles, never yourself', () => {
+  const g = table([1500, 600, 600, 600]); const seen = [];
+  play(g, 'p1', 'badBlood', { answer: (p) => { if (p.kind === 'choosePlayer') { seen.push(p.options.slice()); return p.options[0]; } } });
+  ok(seen.length === 2, 'should ask twice, asked ' + seen.length);
+  ok(seen.every((o) => !o.includes('p1')), 'yourself was offered: ' + JSON.stringify(seen));
+  ok(seen.every((o) => !o.includes('p0')), 'the King was offered: ' + JSON.stringify(seen));
+  const s = g.statuses.find((x) => x.type === 'badBlood'); ok(s && s.a !== 'p1' && s.b !== 'p1' && s.a !== s.b, 'bad feud ' + JSON.stringify(s));
+});
 test('Bad Blood: holder gains 200 each round until feud ends', () => {
   const g = table([1500, 600, 600, 600]); play(g, 'p1', 'badBlood', { answer: pickBy([[/first noble/, 'p2'], [/feuding/, 'p3']]) });
   drive(g, g.roundStart()); eq(golds(g), [1500, 800, 600, 600], 'after round start');

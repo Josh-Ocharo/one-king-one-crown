@@ -46,7 +46,7 @@
     allies: { name: 'Allies', deck: 'noble', count: 3, icon: 'heart',
       text: 'Pick a noble. They choose if you gain 100 gold or lose 200 to the bank. Other players can convince them to take the second option.' },
     badBlood: { name: 'Bad Blood', deck: 'noble', count: 3, icon: 'rift',
-      text: 'Pick two nobles. You gain 200 gold from the bank at the beginning of every round until one of them gives the other 200 gold. They can make this payment out of turn.' },
+      text: 'Pick two other nobles. You gain 200 gold from the bank at the beginning of every round until one of them gives the other 200 gold. They can make this payment out of turn.' },
     beggarsBlessing: { name: "Beggar's Blessing", deck: 'noble', count: 3, icon: 'bowl',
       text: 'All nobles with 300 gold or lower gain 200.' },
     betrayal: { name: 'Betrayal', deck: 'noble', count: 4, icon: 'daggers', betrayal: true,
@@ -592,8 +592,10 @@
           return false;
         }
         case 'badBlood': {
-          const a = yield* this.choosePlayer(pid, this.nobles(), 'Bad Blood: pick the first noble'); if (!a) return false;
-          const b = yield* this.choosePlayer(pid, this.nobles().filter((x) => x !== a), `Bad Blood: pick who ${this.name(a)} is feuding with`); if (!b) return false;
+          // two OTHER nobles: you profit from someone else's feud, never your own (a house rule for this adaptation)
+          const others = this.nobles().filter((x) => x !== pid);
+          const a = yield* this.choosePlayer(pid, others, 'Bad Blood: pick the first noble'); if (!a) return false;
+          const b = yield* this.choosePlayer(pid, others.filter((x) => x !== a), `Bad Blood: pick who ${this.name(a)} is feuding with`); if (!b) return false;
           this.statuses.push({ type: 'badBlood', holder: pid, a, b, id: 's' + (++this.seq) });
           this.announce('Bad Blood', `${this.name(a)} and ${this.name(b)} are feuding. ${me.name} earns 200 every round until one pays the other 200.`, 'social');
           return false;
